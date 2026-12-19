@@ -1,0 +1,28 @@
+package service
+
+import "task-todo/internal/models"
+
+// AddTaskTime records a manual or timer time increment on a task.
+func (s *Service) AddTaskTime(taskID int64, seconds int, workDate, source string) (models.TimeEntry, error) {
+	return s.db.AddTaskTime(taskID, seconds, workDate, source)
+}
+
+// AddTimerSession records a completed timer run, split by local calendar day.
+func (s *Service) AddTimerSession(taskID int64, startedAt, endedAt string) ([]models.TimeEntry, error) {
+	return s.db.AddTimerSession(taskID, startedAt, endedAt)
+}
+
+// GetTaskTimeEntries returns all time entries for a task.
+func (s *Service) GetTaskTimeEntries(taskID int64) ([]models.TimeEntry, error) {
+	return s.db.GetTaskTimeEntries(taskID)
+}
+
+// UpdateTaskTime edits an existing time entry.
+func (s *Service) UpdateTaskTime(id int64, seconds int, workDate string) error {
+	return s.db.UpdateTaskTime(id, seconds, workDate)
+}
+
+// DeleteTaskTime removes a time entry and updates the task total.
+func (s *Service) DeleteTaskTime(id int64) error {
+	return s.db.DeleteTaskTime(id)
+}

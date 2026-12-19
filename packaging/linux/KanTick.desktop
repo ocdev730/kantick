@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=KanTick
+GenericName=Kanban Board
+GenericName[es]=Tablero Kanban
+Comment=Kanban task manager with time tracking
+Comment[es]=Gestor de tareas Kanban con seguimiento de tiempo
+Exec=KanTick
+TryExec=KanTick
+Icon=KanTick
+Terminal=false
+Categories=Office;ProjectManagement;
+Keywords=kanban;tasks;todo;time;tracking;
+StartupNotify=true
+StartupWMClass=KanTick

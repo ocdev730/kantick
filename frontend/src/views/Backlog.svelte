@@ -1,0 +1,392 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import * as App from '../lib/wailsjs/wailsjs/go/main/App';
+  import { models } from '../lib/wailsjs/wailsjs/go/models';
+  import { getSettings, getSettingValue } from '../lib/stores/settings.svelte.ts';
+  import { getFilters } from '../lib/stores/filters.svelte.ts';
+  import {
+    getPageSize,
+    getCurrentPage,
+    setCurrentPage,
+    totalPages,
+    pageLabel,
+    canGoPrev,
+    canGoNext,
+  } from '../lib/stores/pagination.svelte.ts';
+  import { toastError, toastSuccess } from '../lib/stores/toasts.svelte.ts';
+  import TaskCard from '../lib/components/TaskCard.svelte';
+  import TaskModal from '../lib/components/TaskModal.svelte';
+  import FilterBar from '../lib/components/FilterBar.svelte';
+  import ConfirmDialog from '../lib/components/ConfirmDialog.svelte';
+  import Icon from '../lib/ui/Icon.svelte';
+  import Button from '../lib/ui/Button.svelte';
+  import Badge from '../lib/ui/Badge.svelte';
+  import EmptyState from '../lib/ui/EmptyState.svelte';
+  import Skeleton from '../lib/ui/Skeleton.svelte';
+  import { fetchArchivedTasks, fetchBacklogTasks } from '../lib/services/tasks';
+  import { errorMessage } from '../lib/utils/errors';
+  import { t } from '../lib/i18n/index.svelte.ts';
+
+  let tasks = $state<models.BoardTask[]>([]);
+  let total = $state(0);
+  let loading = $state(true);
+  let refreshing = $state(false);
+  let loadError = $state('');
+  let columns = $state<models.Column[]>([]);
+  let categories = $state<models.Category[]>([]);
+
+  // Modal state
+  let selectedTask = $state<models.BoardTask | null>(null);
+  let showTaskModal = $state(false);
+  // Cards open the read-only document view; the pencil icon opens the edit modal.
+  let editTaskModal = $state(false);
+  let showNewTaskModal = $state(false);
+  let deleteTarget = $state<models.BoardTask | null>(null);
+  let showArchived = $state(false);
+  let loadRevision = 0;
+
+  let filters = getFilters();
+  let settings = getSettings();
+
+  onMount(() => {
+    loadAll();
+  });
+
+  async function loadAll() {
+    loading = true;
+    try {
+      const [cols, cats] = await Promise.all([App.GetColumns(), App.GetCategories()]);
+      columns = cols;
+      categories = cats;
+      await loadTasks();
+    } catch (e) {
+      console.error('Error loading data:', e);
+      loadError = errorMessage(e);
+    } finally {
+      loading = false;
+    }
+  }
+
+  async function loadTasks() {
+    const revision = ++loadRevision;
+    refreshing = true;
+    try {
+      loadError = '';
+      const filter = new models.TaskFilter();
+      filter.date_from = filters.date_from;
+      filter.date_to = filters.date_to;
+      filter.search = filters.search;
+      filter.category_ids = filters.category_ids;
+      filter.page = getCurrentPage('backlog');
+      filter.page_size = getPageSize();
+
+      const result = showArchived
+        ? await fetchArchivedTasks(filter)
+        : await fetchBacklogTasks(filter);
+      // Ignore stale responses when filters/pages change quickly.
+      if (revision !== loadRevision) return;
+      tasks = result.tasks;
+      total = result.total;
+    } catch (e) {
+      if (revision !== loadRevision) return;
+      console.error('Error loading backlog tasks:', e);
+      loadError = errorMessage(e);
+      tasks = [];
+      total = 0;
+    } finally {
+      if (revision === loadRevision) refreshing = false;
+    }
+  }
+
+  async function handleToggleArchived() {
+    showArchived = !showArchived;
+    setCurrentPage('backlog', 1);
+    await loadTasks();
+  }
+
+  async function handleRestore(task: models.BoardTask) {
+    try {
+      await App.UnarchiveTask(task.id);
+      await loadTasks();
+      toastSuccess(t('toast.taskRestored'));
+    } catch (e) {
+      console.error('Error restoring task:', e);
+      toastError(t('toast.restoreTaskError', { message: errorMessage(e) }));
+    }
+  }
+
+  async function handleFilterChange() {
+    setCurrentPage('backlog', 1);
+    // Keep the current list mounted while the new results arrive.
+    await loadTasks();
+  }
+
+  async function handlePageChange(page: number) {
+    setCurrentPage('backlog', page);
+    await loadTasks();
+  }
+
+  function getDurationFormat(): string {
+    return getSettingValue(settings, 'duration_format', '1h 30min');
+  }
+
+  function getHoursPerDay(): number {
+    return parseFloat(getSettingValue(settings, 'hours_per_day', '8'));
+  }
+
+  // ---- Task CRUD ----
+
+  function openTask(task: models.BoardTask) {
+    editTaskModal = false;
+    selectedTask = task;
+    showTaskModal = true;
+  }
+
+  function openTaskEdit(task: models.BoardTask) {
+    editTaskModal = true;
+    selectedTask = task;
+    showTaskModal = true;
+  }
+
+  function openNewTask() {
+    selectedTask = null;
+    showNewTaskModal = true;
+  }
+
+  async function handleSaveTask(data: models.Task) {
+    try {
+      if (selectedTask) {
+        await App.UpdateTask(selectedTask.id, data);
+        toastSuccess(t('toast.taskUpdated'));
+      } else {
+        await App.CreateTask(data);
+        toastSuccess(t('toast.taskCreated'));
+      }
+      showTaskModal = false;
+      showNewTaskModal = false;
+      await loadTasks();
+    } catch (e) {
+      toastError(t('toast.saveTaskError', { message: errorMessage(e) }));
+    }
+  }
+
+  async function handleMoveToBoard(taskId: number, columnId: number) {
+    try {
+      await App.MoveTask(taskId, columnId, 0);
+      await loadTasks();
+    } catch (e) {
+      console.error('Error moving task:', e);
+      toastError(t('toast.moveTaskError', { message: errorMessage(e) }));
+    }
+  }
+
+  function confirmDelete(task: models.BoardTask) {
+    deleteTarget = task;
+  }
+
+  async function handleDelete() {
+    if (!deleteTarget) return;
+    try {
+      await App.DeleteTask(deleteTarget.id);
+      deleteTarget = null;
+      await loadTasks();
+      toastSuccess(t('toast.taskDeleted'));
+    } catch (e) {
+      console.error('Error deleting task:', e);
+      toastError(t('toast.deleteTaskError', { message: errorMessage(e) }));
+      deleteTarget = null;
+    }
+  }
+
+  async function handleArchive(task: models.BoardTask) {
+    try {
+      await App.ArchiveTask(task.id);
+      await loadTasks();
+      toastSuccess(t('toast.taskArchived'));
+    } catch (e) {
+      console.error('Error archiving task:', e);
+      toastError(t('toast.archiveTaskError', { message: errorMessage(e) }));
+    }
+  }
+
+  async function handleDuplicate(task: models.BoardTask) {
+    try {
+      await App.DuplicateTask(task.id);
+      await loadTasks();
+      toastSuccess(t('toast.taskDuplicated'));
+    } catch (e) {
+      console.error('Error duplicating task:', e);
+      toastError(t('toast.duplicateTaskError', { message: errorMessage(e) }));
+    }
+  }
+</script>
+
+<div class="scroll-area page h-full" aria-busy={refreshing}>
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">
+        <Icon name={showArchived ? 'archive' : 'list'} size={22} />
+        {showArchived ? t('backlog.archivedTitle') : t('backlog.title')}
+        <Badge>{total}</Badge>
+        {#if refreshing && !loading}
+          <span class="ml-1 inline-flex" role="status" aria-label={t('common.loading')}>
+            <span
+              class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
+              style="color: var(--text-muted)"
+            ></span>
+          </span>
+        {/if}
+      </h1>
+      <p class="page-subtitle">
+        {showArchived ? t('backlog.archivedSubtitle') : t('backlog.subtitle')}
+      </p>
+    </div>
+    <Button
+      variant="secondary"
+      icon={showArchived ? 'inbox' : 'archive'}
+      onclick={handleToggleArchived}
+    >
+      {showArchived ? t('backlog.backToActive') : t('backlog.viewArchived')}
+    </Button>
+  </div>
+
+  <!-- Filters -->
+  <div class="mb-5">
+    <FilterBar {categories} onFilterChange={handleFilterChange} />
+  </div>
+
+  <!-- Task list -->
+  {#if loading}
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {#each [1, 2, 3, 4, 5, 6] as i (i)}
+        <div class="card space-y-3 p-4">
+          <Skeleton width="65%" height="1rem" />
+          <Skeleton width="40%" height="0.75rem" />
+          <div class="flex gap-2 pt-1">
+            <Skeleton width="4.5rem" height="1.35rem" />
+            <Skeleton width="4.5rem" height="1.35rem" />
+          </div>
+        </div>
+      {/each}
+    </div>
+  {:else if loadError}
+    <EmptyState icon="alert" title={t('backlog.loadError')} description={loadError}>
+      {#snippet action()}
+        <Button variant="primary" icon="refresh" onclick={loadAll}>{t('common.retry')}</Button>
+      {/snippet}
+    </EmptyState>
+  {:else if tasks.length === 0}
+    {#if filters.search || filters.category_ids.length > 0 || filters.date_from}
+      <EmptyState
+        icon="search"
+        title={t('backlog.emptyFiltered')}
+        description={t('backlog.emptyFilteredHint')}
+      />
+    {:else if showArchived}
+      <EmptyState
+        icon="archive"
+        title={t('backlog.emptyArchived')}
+        description={t('backlog.emptyArchivedHint')}
+      />
+    {:else}
+      <EmptyState icon="inbox" title={t('backlog.empty')} description={t('backlog.emptyHint')}>
+        {#snippet action()}
+          <Button variant="primary" icon="plus" onclick={openNewTask}>{t('app.newTask')}</Button>
+        {/snippet}
+      </EmptyState>
+    {/if}
+  {:else}
+    <div class="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {#each tasks as task (task.id)}
+        <TaskCard
+          {task}
+          durationFormat={getDurationFormat()}
+          hoursPerDay={getHoursPerDay()}
+          onClick={() => openTask(task)}
+          onEdit={() => openTaskEdit(task)}
+          {columns}
+          onMoveToBoard={(columnId) => handleMoveToBoard(task.id, columnId)}
+          onArchive={showArchived ? undefined : () => handleArchive(task)}
+          onRestore={showArchived ? () => handleRestore(task) : undefined}
+          onDuplicate={() => handleDuplicate(task)}
+          onDelete={() => confirmDelete(task)}
+          onTimeChanged={() => void loadTasks()}
+        />
+      {/each}
+    </div>
+
+    <!-- Pagination -->
+    {#if total > getPageSize()}
+      <div
+        class="mt-6 flex items-center justify-between border-t pt-4"
+        style="border-color: var(--border)"
+      >
+        <p class="text-sm" style="color: var(--text-muted)">{pageLabel('backlog', total)}</p>
+        <div class="flex items-center gap-2">
+          <span class="text-xs" style="color: var(--text-muted)">
+            {t('common.page', {
+              page: getCurrentPage('backlog'),
+              total: totalPages(total),
+            })}
+          </span>
+          <div class="flex gap-1">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={!canGoPrev('backlog')}
+              onclick={() => handlePageChange(getCurrentPage('backlog') - 1)}
+            >
+              {t('common.prev')}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={!canGoNext('backlog', total)}
+              onclick={() => handlePageChange(getCurrentPage('backlog') + 1)}
+            >
+              {t('common.next')}
+            </Button>
+          </div>
+        </div>
+      </div>
+    {/if}
+  {/if}
+</div>
+
+<!-- Task modal -->
+<TaskModal
+  open={showTaskModal}
+  task={selectedTask}
+  {columns}
+  {categories}
+  durationFormat={getDurationFormat()}
+  hoursPerDay={getHoursPerDay()}
+  initialFullscreen={!editTaskModal}
+  initialReadOnly={!editTaskModal}
+  onSave={handleSaveTask}
+  onClose={() => (showTaskModal = false)}
+  onTimeChanged={() => void loadTasks()}
+/>
+
+<!-- New task modal -->
+<TaskModal
+  open={showNewTaskModal}
+  task={null}
+  {columns}
+  {categories}
+  durationFormat={getDurationFormat()}
+  hoursPerDay={getHoursPerDay()}
+  onSave={handleSaveTask}
+  onClose={() => (showNewTaskModal = false)}
+/>
+
+<!-- Delete confirmation -->
+<ConfirmDialog
+  open={deleteTarget !== null}
+  title={t('confirm.deleteTaskTitle')}
+  message={deleteTarget ? t('confirm.deleteTask', { title: deleteTarget.title }) : ''}
+  confirmText={t('confirm.yes')}
+  danger={true}
+  onConfirm={handleDelete}
+  onCancel={() => (deleteTarget = null)}
+/>

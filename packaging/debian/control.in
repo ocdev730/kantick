@@ -1,0 +1,11 @@
+Package: kantick
+Version: @VERSION@
+Section: office
+Priority: optional
+Architecture: amd64
+Maintainer: KanTick <noreply@kantick.local>
+Installed-Size: @INSTALLED_SIZE@
+Depends: libc6, libgtk-3-0t64 | libgtk-3-0, libwebkit2gtk-4.1-0
+Description: Kanban task manager with time tracking
+ KanTick is a desktop Kanban board with time tracking, audit log, metrics,
+ themes and attachments, built with Wails and WebKit2GTK.

@@ -1,0 +1,59 @@
+/**
+ * Settings store — cached application settings from the backend.
+ */
+import * as App from '../../lib/wailsjs/wailsjs/go/main/App';
+
+interface SettingsMap {
+  [key: string]: string;
+}
+
+const state = $state<{ settings: SettingsMap; loaded: boolean }>({
+  settings: {},
+  loaded: false,
+});
+
+/** Get the settings cache. */
+export function getSettings(): SettingsMap {
+  return state.settings;
+}
+
+/** Check if settings have been loaded. */
+export function isLoaded(): boolean {
+  return state.loaded;
+}
+
+/** Load settings from the backend. */
+export async function loadSettings(): Promise<void> {
+  try {
+    replaceSettings(await App.GetSettings());
+    state.loaded = true;
+  } catch (e) {
+    console.error('Error loading settings:', e);
+    replaceSettings({});
+    state.loaded = true;
+  }
+}
+
+/** Mutate the cached object in place so existing references stay reactive. */
+function replaceSettings(next: SettingsMap): void {
+  for (const key of Object.keys(state.settings)) {
+    delete state.settings[key];
+  }
+  Object.assign(state.settings, next);
+}
+
+/** Get a single setting value with fallback. */
+export function getSettingValue(settings: SettingsMap, key: string, fallback: string): string {
+  return settings[key] ?? fallback;
+}
+
+/** Update a single setting on the backend and refresh cache. Throws on failure. */
+export async function updateSetting(key: string, value: string): Promise<void> {
+  try {
+    await App.UpdateSetting(key, value);
+    state.settings[key] = value;
+  } catch (e) {
+    console.error('Error updating setting:', e);
+    throw e;
+  }
+}
