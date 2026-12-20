@@ -1,0 +1,1280 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>KanTick — Tablero Kanban con seguimiento de tiempo</title>
+    <meta
+      name="description"
+      content="KanTick combina un tablero Kanban visual, cronómetro integrado y métricas claras en una app de escritorio local, rápida y privada."
+    />
+    <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+    <style>
+      :root {
+        --ink: #0b0d12;
+        --surface: #141821;
+        --surface-2: #1b202b;
+        --line: rgba(255, 255, 255, 0.1);
+        --lime: #a3e635;
+        --lime-soft: rgba(163, 230, 53, 0.12);
+        --paper: #f7f8fa;
+        --paper-2: #eef0f4;
+        --paper-ink: #111827;
+        --muted: #9ca3af;
+        --muted-dark: #4b5563;
+        --maxw: 1120px;
+        --radius: 18px;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      body {
+        margin: 0;
+        background: var(--ink);
+        color: #f9fafb;
+        font-family:
+          'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        line-height: 1.55;
+      }
+      img {
+        max-width: 100%;
+        height: auto;
+      }
+      a {
+        color: inherit;
+      }
+      button {
+        font: inherit;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      .wrap {
+        width: min(var(--maxw), calc(100% - 40px));
+        margin-inline: auto;
+      }
+      .skip {
+        position: absolute;
+        left: -9999px;
+        top: 0;
+      }
+      .skip:focus {
+        left: 12px;
+        top: 12px;
+        z-index: 100;
+        background: var(--lime);
+        color: var(--ink);
+        padding: 8px 12px;
+        border-radius: 8px;
+      }
+      /* Header */
+      .site-header {
+        position: sticky;
+        top: 0;
+        z-index: 50;
+        background: rgba(11, 13, 18, 0.82);
+        backdrop-filter: blur(14px);
+        border-bottom: 1px solid var(--line);
+      }
+      .nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+        min-height: 68px;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        text-decoration: none;
+        font-weight: 750;
+        font-size: 1.08rem;
+        letter-spacing: -0.02em;
+      }
+      .brand svg {
+        width: 30px;
+        height: 30px;
+        border-radius: 8px;
+      }
+      .nav-links {
+        display: flex;
+        align-items: center;
+        gap: 24px;
+        margin-left: auto;
+      }
+      .nav-links a {
+        color: #c7ced9;
+        text-decoration: none;
+        font-size: 0.9rem;
+        transition: color 0.15s ease;
+      }
+      .nav-links a:hover {
+        color: #fff;
+      }
+      .nav-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .lang-switch {
+        display: inline-flex;
+        padding: 3px;
+        gap: 2px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.04);
+      }
+      .lang-switch button {
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        font-size: 0.75rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        padding: 5px 10px;
+        border-radius: 999px;
+        cursor: pointer;
+      }
+      .lang-switch button[aria-pressed='true'] {
+        background: var(--lime);
+        color: var(--ink);
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        border: 1px solid transparent;
+        border-radius: 999px;
+        padding: 12px 20px;
+        font-weight: 700;
+        font-size: 0.93rem;
+        line-height: 1;
+        text-decoration: none;
+        cursor: pointer;
+        transition:
+          transform 0.15s ease,
+          background 0.15s ease,
+          border-color 0.15s ease;
+      }
+      .btn:hover {
+        transform: translateY(-1px);
+      }
+      .btn-primary {
+        background: var(--lime);
+        color: var(--ink);
+      }
+      .btn-primary:hover {
+        background: #b7f04f;
+      }
+      .btn-ghost {
+        border-color: var(--line);
+        background: rgba(255, 255, 255, 0.04);
+        color: #fff;
+      }
+      .btn-ghost:hover {
+        border-color: rgba(255, 255, 255, 0.28);
+      }
+      .btn-sm {
+        padding: 9px 15px;
+        font-size: 0.84rem;
+      }
+      /* Hero */
+      .hero {
+        position: relative;
+        overflow: hidden;
+        padding: 84px 0 76px;
+      }
+      .hero::before {
+        content: '';
+        position: absolute;
+        inset: -30% 10% auto auto;
+        width: 720px;
+        height: 720px;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(163, 230, 53, 0.16), transparent 65%);
+        pointer-events: none;
+      }
+      .hero-grid {
+        position: relative;
+        display: grid;
+        grid-template-columns: 1.02fr 0.98fr;
+        gap: 48px;
+        align-items: center;
+      }
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 18px;
+        padding: 6px 12px;
+        border: 1px solid rgba(163, 230, 53, 0.28);
+        border-radius: 999px;
+        background: var(--lime-soft);
+        color: var(--lime);
+        font-size: 0.76rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      .eyebrow::before {
+        content: '';
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--lime);
+      }
+      h1 {
+        font-size: clamp(2.4rem, 5.2vw, 4.1rem);
+        line-height: 1.04;
+        letter-spacing: -0.045em;
+        font-weight: 800;
+      }
+      h1 .accent {
+        color: var(--lime);
+        display: block;
+      }
+      .lead {
+        margin-top: 20px;
+        font-size: clamp(1rem, 1.5vw, 1.14rem);
+        color: #aeb7c5;
+        max-width: 56ch;
+      }
+      .hero-cta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-top: 28px;
+      }
+      .hero-note {
+        margin-top: 14px;
+        color: var(--muted);
+        font-size: 0.83rem;
+      }
+      .hero-visual {
+        position: relative;
+      }
+      .shot-frame {
+        margin: 0;
+        overflow: hidden;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: var(--radius);
+        background: var(--surface);
+        box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
+      }
+      .shot-frame img {
+        display: block;
+        width: 100%;
+      }
+      .float-chip {
+        position: absolute;
+        left: -18px;
+        bottom: 28px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 11px 14px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 14px;
+        background: rgba(20, 24, 33, 0.94);
+        box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+        font-size: 0.8rem;
+      }
+      .float-chip .dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--lime);
+        box-shadow: 0 0 0 4px rgba(163, 230, 53, 0.14);
+      }
+      .float-chip strong {
+        display: block;
+        font-size: 0.88rem;
+      }
+      .float-chip span {
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+      }
+      /* Trust strip */
+      .trust {
+        border-block: 1px solid var(--line);
+        background: #0e1118;
+      }
+      .trust-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 16px;
+        padding: 20px 0;
+      }
+      .trust-item {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        color: #cbd5e1;
+        font-size: 0.85rem;
+      }
+      .trust-item svg {
+        width: 17px;
+        height: 17px;
+        flex: none;
+        color: var(--lime);
+      }
+      /* Sections */
+      section {
+        scroll-margin-top: 84px;
+      }
+      .section-light {
+        background: var(--paper);
+        color: var(--paper-ink);
+      }
+      .section-light .lead,
+      .section-light .section-sub {
+        color: var(--muted-dark);
+      }
+      .section {
+        padding: 88px 0;
+      }
+      .section-head {
+        max-width: 680px;
+        margin-bottom: 42px;
+      }
+      .kicker {
+        display: inline-block;
+        margin-bottom: 12px;
+        color: #4d7c0f;
+        font-size: 0.76rem;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+      .section-dark .kicker {
+        color: var(--lime);
+      }
+      h2 {
+        font-size: clamp(1.8rem, 3.4vw, 2.7rem);
+        line-height: 1.1;
+        letter-spacing: -0.035em;
+        font-weight: 800;
+      }
+      .section-sub {
+        margin-top: 14px;
+        font-size: 1.02rem;
+        color: #aeb7c5;
+      }
+      /* Feature cards */
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 18px;
+      }
+      .section-dark .card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+      }
+      .card {
+        border-radius: var(--radius);
+        padding: 24px;
+        background: #fff;
+        border: 1px solid #e5e7eb;
+        box-shadow: 0 1px 2px rgba(17, 24, 39, 0.04);
+      }
+      .icon-box {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 42px;
+        height: 42px;
+        margin-bottom: 16px;
+        border-radius: 12px;
+        background: var(--lime-soft);
+        color: #3f6212;
+      }
+      .section-dark .icon-box {
+        color: var(--lime);
+      }
+      .icon-box svg {
+        width: 21px;
+        height: 21px;
+      }
+      .card h3 {
+        font-size: 1.04rem;
+        margin-bottom: 8px;
+        letter-spacing: -0.01em;
+      }
+      .card p {
+        color: #4b5563;
+        font-size: 0.91rem;
+      }
+      .section-dark .card p {
+        color: #aeb7c5;
+      }
+      /* Tour */
+      .tour-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 48px;
+        align-items: center;
+        padding: 34px 0;
+      }
+      .tour-row.reverse .tour-copy {
+        order: 2;
+      }
+      .tour-row.reverse .tour-shot {
+        order: 1;
+      }
+      .tour-shot .shot-frame {
+        border-color: #dbe1ea;
+        box-shadow: 0 24px 60px rgba(17, 24, 39, 0.16);
+      }
+      .tour-copy h3 {
+        font-size: clamp(1.4rem, 2.4vw, 2rem);
+        letter-spacing: -0.03em;
+        margin-bottom: 12px;
+      }
+      .tour-copy p {
+        color: var(--muted-dark);
+        margin-bottom: 18px;
+      }
+      .checklist {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: grid;
+        gap: 10px;
+      }
+      .checklist li {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        color: #374151;
+        font-size: 0.93rem;
+      }
+      .checklist li::before {
+        content: '';
+        flex: none;
+        width: 17px;
+        height: 17px;
+        margin-top: 3px;
+        border-radius: 50%;
+        background: #ecfccb url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233f6212' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 11px no-repeat;
+      }
+      /* Extras / chips */
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 9px;
+        margin-top: 26px;
+      }
+      .chip {
+        padding: 8px 12px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.04);
+        color: #d7dde7;
+        font-size: 0.82rem;
+      }
+      /* Steps */
+      .steps {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 18px;
+      }
+      .step {
+        padding: 24px;
+        border-radius: var(--radius);
+        border: 1px solid #e5e7eb;
+        background: #fff;
+      }
+      .step-num {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        background: #111827;
+        color: var(--lime);
+        font-weight: 800;
+        font-size: 0.88rem;
+        margin-bottom: 14px;
+      }
+      .step h3 {
+        margin-bottom: 7px;
+        font-size: 1.02rem;
+      }
+      .step p {
+        color: var(--muted-dark);
+        font-size: 0.9rem;
+      }
+      /* Download */
+      .download {
+        position: relative;
+        overflow: hidden;
+        padding: 84px 0;
+        background:
+          radial-gradient(circle at 85% 20%, rgba(163, 230, 53, 0.22), transparent 40%),
+          linear-gradient(135deg, #121722, #0b0d12);
+        border-block: 1px solid var(--line);
+      }
+      .download-grid {
+        display: grid;
+        grid-template-columns: 1.1fr 0.9fr;
+        gap: 40px;
+        align-items: center;
+      }
+      .download h2 {
+        margin-bottom: 14px;
+      }
+      .download p {
+        color: #aeb7c5;
+      }
+      .download-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 24px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: rgba(255, 255, 255, 0.04);
+      }
+      .download-actions .btn {
+        width: 100%;
+        justify-content: space-between;
+      }
+      .download-small {
+        margin-top: 12px;
+        font-size: 0.78rem;
+        color: var(--muted);
+      }
+      /* FAQ */
+      .faq {
+        max-width: 820px;
+        display: grid;
+        gap: 10px;
+      }
+      details {
+        border: 1px solid #e5e7eb;
+        border-radius: 14px;
+        background: #fff;
+        padding: 0 18px;
+      }
+      summary {
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 17px 0;
+        font-weight: 700;
+        font-size: 0.95rem;
+      }
+      summary::-webkit-details-marker {
+        display: none;
+      }
+      summary::after {
+        content: '+';
+        color: #4d7c0f;
+        font-size: 1.25rem;
+        line-height: 1;
+      }
+      details[open] summary::after {
+        content: '−';
+      }
+      details p {
+        padding-bottom: 17px;
+        color: var(--muted-dark);
+        font-size: 0.91rem;
+      }
+      /* Footer */
+      .site-footer {
+        border-top: 1px solid var(--line);
+        padding: 34px 0;
+        background: #090b0f;
+        color: var(--muted);
+        font-size: 0.83rem;
+      }
+      .footer-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      .footer-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 18px;
+      }
+      .footer-links a {
+        text-decoration: none;
+      }
+      .footer-links a:hover {
+        color: #fff;
+      }
+      @media (max-width: 900px) {
+        .hero-grid,
+        .download-grid {
+          grid-template-columns: 1fr;
+        }
+        .cards {
+          grid-template-columns: repeat(2, 1fr);
+        }
+        .tour-row {
+          grid-template-columns: 1fr;
+          gap: 26px;
+        }
+        .tour-row.reverse .tour-copy,
+        .tour-row.reverse .tour-shot {
+          order: initial;
+        }
+        .trust-grid {
+          grid-template-columns: repeat(2, 1fr);
+        }
+        .steps {
+          grid-template-columns: 1fr;
+        }
+        .float-chip {
+          left: 12px;
+          bottom: 12px;
+        }
+      }
+      @media (max-width: 720px) {
+        .nav-links {
+          display: none;
+        }
+        .section {
+          padding: 64px 0;
+        }
+        .hero {
+          padding: 56px 0;
+        }
+        .cards {
+          grid-template-columns: 1fr;
+        }
+        .trust-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+        *,
+        *::before,
+        *::after {
+          transition: none !important;
+        }
+      }
+      :focus-visible {
+        outline: 2px solid var(--lime);
+        outline-offset: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip" href="#main" data-es="Saltar al contenido" data-en="Skip to content">Saltar al contenido</a>
+    <header class="site-header">
+      <div class="wrap nav">
+        <a class="brand" href="#top" aria-label="KanTick">
+          <svg viewBox="0 0 512 512" aria-hidden="true">
+            <rect width="512" height="512" rx="112" fill="#18181B" />
+            <rect x="64" y="152" width="104" height="208" rx="30" fill="#FAFAFA" />
+            <path
+              d="M248 260 L304 316 L408 200"
+              fill="none"
+              stroke="#A3E635"
+              stroke-width="80"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span>KanTick</span>
+        </a>
+        <nav class="nav-links" aria-label="Principal" data-es-aria="Principal" data-en-aria="Main">
+          <a href="#features" data-es="Funciones" data-en="Features">Funciones</a>
+          <a href="#tour" data-es="Capturas" data-en="Screens">Capturas</a>
+          <a href="#customize" data-es="Personalización" data-en="Customize">Personalización</a>
+          <a href="#faq" data-es="Preguntas" data-en="FAQ">Preguntas</a>
+        </nav>
+        <div class="nav-actions">
+          <div class="lang-switch" role="group" aria-label="Idioma / Language">
+            <button type="button" id="lang-es" aria-pressed="true" title="Español">ES</button>
+            <button type="button" id="lang-en" aria-pressed="false" title="English">EN</button>
+          </div>
+          <a
+            class="btn btn-primary btn-sm"
+            href="#download"
+            data-es="Descargar"
+            data-en="Download"
+            >Descargar</a
+          >
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="hero" id="top">
+        <div class="wrap hero-grid">
+          <div>
+            <span class="eyebrow" data-es="App de escritorio · Windows y Linux" data-en="Desktop app · Windows and Linux"
+              >App de escritorio · Windows y Linux</span
+            >
+            <h1>
+              <span data-es="Tus tareas en orden." data-en="Your tasks in order.">Tus tareas en orden.</span>
+              <span class="accent" data-es="Tu tiempo, bajo control." data-en="Your time, under control."
+                >Tu tiempo, bajo control.</span
+              >
+            </h1>
+            <p
+              class="lead"
+              data-es="KanTick combina un tablero Kanban visual, cronómetro integrado y métricas claras en una app local, rápida y privada. Sin cuentas, sin nube y sin distracciones."
+              data-en="KanTick combines a visual Kanban board, a built-in timer and clear metrics in a fast, private, local-first desktop app. No accounts, no cloud, no distractions."
+            >
+              KanTick combina un tablero Kanban visual, cronómetro integrado y métricas claras en
+              una app local, rápida y privada. Sin cuentas, sin nube y sin distracciones.
+            </p>
+            <div class="hero-cta">
+              <a
+                class="btn btn-primary"
+                href="#download"
+                data-es="Descargar KanTick"
+                data-en="Download KanTick"
+                >Descargar KanTick</a
+              >
+              <a class="btn btn-ghost" href="#features" data-es="Explorar funciones" data-en="Explore features"
+                >Explorar funciones</a
+              >
+            </div>
+            <p class="hero-note" data-es="Gratis y open source · Licencia MIT · Sin registro" data-en="Free and open source · MIT license · No sign-up"
+              >Gratis y open source · Licencia MIT · Sin registro</p
+            >
+          </div>
+          <div class="hero-visual">
+            <figure class="shot-frame">
+              <img
+                src="assets/board.webp"
+                width="1152"
+                height="720"
+                fetchpriority="high"
+                alt="Tablero Kanban de KanTick con columnas, tarjetas y tiempo registrado"
+                data-es-alt="Tablero Kanban de KanTick con columnas, tarjetas y tiempo registrado"
+                data-en-alt="KanTick Kanban board with columns, task cards and tracked time"
+              />
+            </figure>
+            <div class="float-chip" aria-hidden="true">
+              <span class="dot"></span>
+              <span>
+                <strong data-es="Cronómetro global" data-en="Global timer">Cronómetro global</strong>
+                <span data-es="Un solo clic en cada tarea" data-en="One click on every task">Un solo clic en cada tarea</span>
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="trust">
+        <div class="wrap trust-grid">
+          <div class="trust-item">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span data-es="Sin cuentas ni nube" data-en="No accounts, no cloud">Sin cuentas ni nube</span>
+          </div>
+          <div class="trust-item">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v7c0 1.7 4 3 9 3s9-1.3 9-3V5M3 12v7c0 1.7 4 3 9 3s9-1.3 9-3v-7"/></svg>
+            <span data-es="Base SQLite local" data-en="Local SQLite database">Base SQLite local</span>
+          </div>
+          <div class="trust-item">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+            <span data-es="Windows y Linux" data-en="Windows and Linux">Windows y Linux</span>
+          </div>
+          <div class="trust-item">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
+            <span data-es="Español · English · Português" data-en="Spanish · English · Portuguese">Español · English · Português</span>
+          </div>
+        </div>
+      </div>
+
+      <section class="section section-light" id="features">
+        <div class="wrap">
+          <div class="section-head">
+            <span class="kicker" data-es="Por qué KanTick" data-en="Why KanTick">Por qué KanTick</span>
+            <h2 data-es="Menos herramientas. Más foco." data-en="Fewer tools. More focus.">Menos herramientas. Más foco.</h2>
+            <p
+              class="section-sub"
+              data-es="Todo lo necesario para planificar, ejecutar y entender en qué se te va el tiempo."
+              data-en="Everything you need to plan, execute and understand where your time goes."
+            >
+              Todo lo necesario para planificar, ejecutar y entender en qué se te va el tiempo.
+            </p>
+          </div>
+          <div class="cards">
+            <article class="card">
+              <div class="icon-box">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18"/></svg>
+              </div>
+              <h3 data-es="Tablero Kanban a tu medida" data-en="Kanban board your way">Tablero Kanban a tu medida</h3>
+              <p
+                data-es="Columnas con nombre, color, orden y visibilidad propios. Arrastrá y soltá tareas para cambiar su estado o prioridad."
+                data-en="Columns with their own name, color, order and visibility. Drag and drop tasks to change status or priority."
+              >
+                Columnas con nombre, color, orden y visibilidad propios. Arrastrá y soltá tareas
+                para cambiar su estado o prioridad.
+              </p>
+            </article>
+            <article class="card">
+              <div class="icon-box">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 2h6"/></svg>
+              </div>
+              <h3 data-es="Cronómetro sin fricción" data-en="Frictionless timer">Cronómetro sin fricción</h3>
+              <p
+                data-es="Un cronómetro global por tarea. Si cambiás de tarea, guarda la anterior automáticamente; al detener, te pide confirmación."
+                data-en="One global timer per task. Switch tasks and the previous time is saved automatically; stopping asks for confirmation."
+              >
+                Un cronómetro global por tarea. Si cambiás de tarea, guarda la anterior
+                automáticamente; al detener, te pide confirmación.
+              </p>
+            </article>
+            <article class="card">
+              <div class="icon-box">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              </div>
+              <h3 data-es="Tiempo manual al segundo" data-en="Manual time, down to the second">Tiempo manual al segundo</h3>
+              <p
+                data-es="Agregá 15m, 30m, 1h o la duración que quieras con formatos como 2h 30m, 1.5h, 45m, 90min o 1:30, en la fecha que elijas."
+                data-en="Add 15m, 30m, 1h or any duration using formats like 2h 30m, 1.5h, 45m, 90min or 1:30, on the date you choose."
+              >
+                Agregá 15m, 30m, 1h o la duración que quieras con formatos como 2h 30m, 1.5h,
+                45m, 90min o 1:30, en la fecha que elijas.
+              </p>
+            </article>
+            <article class="card">
+              <div class="icon-box">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 4-6"/></svg>
+              </div>
+              <h3 data-es="Métricas que se entienden" data-en="Metrics that make sense">Métricas que se entienden</h3>
+              <p
+                data-es="Horas por día, distribución por categoría, top 5 de tareas y alertas de exceso según tu límite diario. Promedios sobre días realmente trabajados."
+                data-en="Hours per day, category distribution, top 5 tasks and excess alerts based on your daily limit. Averages over days actually worked."
+              >
+                Horas por día, distribución por categoría, top 5 de tareas y alertas de exceso
+                según tu límite diario. Promedios sobre días realmente trabajados.
+              </p>
+            </article>
+            <article class="card">
+              <div class="icon-box">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v13H3zM3 7l2-3h14l2 3M8 12h8"/></svg>
+              </div>
+              <h3 data-es="Orden y contexto" data-en="Order and context">Orden y contexto</h3>
+              <p
+                data-es="Vista Sin asignar para tareas sin columna, con búsqueda, filtros y paginación. Archivá y restaurá tareas, y seguí cada cambio en el historial."
+                data-en="Unassigned view (backlog) with search, filters and pagination. Archive and restore tasks, and follow every change in the audit log."
+              >
+                Vista Sin asignar para tareas sin columna, con búsqueda, filtros y paginación.
+                Archivá y restaurá tareas, y seguí cada cambio en el historial.
+              </p>
+            </article>
+            <article class="card">
+              <div class="icon-box">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7l7-4z"/><path d="m9 12 2 2 4-4"/></svg>
+              </div>
+              <h3 data-es="Privacidad local primero" data-en="Local-first privacy">Privacidad local primero</h3>
+              <p
+                data-es="Tus tareas, tiempos y adjuntos viven en una base SQLite y una carpeta local. Funciona sin conexión y no necesita cuentas."
+                data-en="Your tasks, time entries and attachments live in a local SQLite database and folder. It works offline and needs no accounts."
+              >
+                Tus tareas, tiempos y adjuntos viven en una base SQLite y una carpeta local. Funciona
+                sin conexión y no necesita cuentas.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-light" id="tour" style="padding-top: 0">
+        <div class="wrap">
+          <div class="section-head">
+            <span class="kicker" data-es="Recorrido por la app" data-en="Product tour">Recorrido por la app</span>
+            <h2 data-es="Capturas reales, trabajo real." data-en="Real screenshots, real work.">Capturas reales, trabajo real.</h2>
+            <p
+              class="section-sub"
+              data-es="Estas imágenes fueron tomadas de KanTick en funcionamiento con un tablero de ejemplo."
+              data-en="These screenshots were taken from KanTick running with a sample board."
+            >
+              Estas imágenes fueron tomadas de KanTick en funcionamiento con un tablero de ejemplo.
+            </p>
+          </div>
+
+          <div class="tour-row">
+            <div class="tour-shot">
+              <figure class="shot-frame">
+                <img
+                  src="assets/board.webp"
+                  width="1152"
+                  height="720"
+                  loading="lazy"
+                  alt="Tablero de KanTick con columnas Pendiente, En curso, Hecho y Revisión"
+                  data-es-alt="Tablero de KanTick con columnas Pendiente, En curso, Hecho y Revisión"
+                  data-en-alt="KanTick board with Pending, In progress, Done and Review columns"
+                />
+              </figure>
+            </div>
+            <div class="tour-copy">
+              <h3 data-es="El tablero donde tu trabajo ocurre" data-en="The board where your work happens">El tablero donde tu trabajo ocurre</h3>
+              <p
+                data-es="Visualizá el estado de cada tarea de un vistazo y movela entre columnas con arrastrar y soltar."
+                data-en="See the status of every task at a glance and move it between columns with drag and drop."
+              >
+                Visualizá el estado de cada tarea de un vistazo y movela entre columnas con arrastrar y
+                soltar.
+              </p>
+              <ul class="checklist">
+                <li data-es="Columnas configurables con colores, orden y visibilidad." data-en="Configurable columns with colors, order and visibility.">Columnas configurables con colores, orden y visibilidad.</li>
+                <li data-es="Tarjetas con categoría, fechas, tiempo registrado y avisos de exceso." data-en="Cards with category, dates, tracked time and excess warnings.">Tarjetas con categoría, fechas, tiempo registrado y avisos de exceso.</li>
+                <li data-es="Cada columna tiene su propia paginación y orden." data-en="Every column has its own pagination and sorting.">Cada columna tiene su propia paginación y orden.</li>
+                <li data-es="Acción rápida para devolver una tarea a Sin asignar." data-en="Quick action to send a task back to the backlog (Unassigned).">Acción rápida para devolver una tarea a Sin asignar.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="tour-row reverse">
+            <div class="tour-copy">
+              <h3 data-es="Medí lo que realmente hacés" data-en="Measure what you actually do">Medí lo que realmente hacés</h3>
+              <p
+                data-es="Iniciá el cronómetro desde una tarjeta o desde el documento de la tarea, y revisá cada entrada en la pestaña Tiempo."
+                data-en="Start the timer from a card or from the task document, and review every entry in the Time tab."
+              >
+                Iniciá el cronómetro desde una tarjeta o desde el documento de la tarea, y revisá cada
+                entrada en la pestaña Tiempo.
+              </p>
+              <ul class="checklist">
+                <li data-es="Entradas por día con origen manual o cronómetro." data-en="Per-day entries with manual or timer source.">Entradas por día con origen manual o cronómetro.</li>
+                <li data-es="Agregá tiempo rápido o personalizado con ayuda de formatos válidos." data-en="Add quick or custom time with a built-in format hint.">Agregá tiempo rápido o personalizado con ayuda de formatos válidos.</li>
+                <li data-es="Editá o eliminá entradas y mirá el total actualizarse al instante." data-en="Edit or delete entries and watch the total update instantly.">Editá o eliminá entradas y mirá el total actualizarse al instante.</li>
+                <li data-es="Las sesiones que cruzan la medianoche se separan por día." data-en="Sessions crossing midnight are split per day.">Las sesiones que cruzan la medianoche se separan por día.</li>
+              </ul>
+            </div>
+            <div class="tour-shot">
+              <figure class="shot-frame">
+                <img
+                  src="assets/time.webp"
+                  width="1152"
+                  height="720"
+                  loading="lazy"
+                  alt="Pestaña Tiempo de una tarea con formulario y entradas diarias"
+                  data-es-alt="Pestaña Tiempo de una tarea con formulario y entradas diarias"
+                  data-en-alt="Task Time tab with add form and daily entries"
+                />
+              </figure>
+            </div>
+          </div>
+
+          <div class="tour-row">
+            <div class="tour-shot">
+              <figure class="shot-frame">
+                <img
+                  src="assets/backlog.webp"
+                  width="1152"
+                  height="720"
+                  loading="lazy"
+                  alt="Vista Sin asignar con tareas en espera, categorías y tiempo"
+                  data-es-alt="Vista Sin asignar con tareas en espera, categorías y tiempo"
+                  data-en-alt="Unassigned view with queued tasks, categories and tracked time"
+                />
+              </figure>
+            </div>
+            <div class="tour-copy">
+              <h3 data-es="Nada se pierde en el limbo" data-en="Nothing gets lost in limbo">Nada se pierde en el limbo</h3>
+              <p
+                data-es="Las ideas que todavía no tienen columna van a Sin asignar: una lista ordenada y filtrable para priorizar cuando quieras."
+                data-en="Ideas that don't have a column yet go to Unassigned: a clean, filterable list to prioritize whenever you want."
+              >
+                Las ideas que todavía no tienen columna van a Sin asignar: una lista ordenada y
+                filtrable para priorizar cuando quieras.
+              </p>
+              <ul class="checklist">
+                <li data-es="Búsqueda por título o descripción y filtros por fecha y categoría." data-en="Search by title or description and filter by date and category.">Búsqueda por título o descripción y filtros por fecha y categoría.</li>
+                <li data-es="Ordená por recientes, antiguas, más o menos horas." data-en="Sort by newest, oldest, most or least hours.">Ordená por recientes, antiguas, más o menos horas.</li>
+                <li data-es="Archivá tareas y restaurálas al tablero o a Sin asignar." data-en="Archive tasks and restore them to the board or to Unassigned.">Archivá tareas y restaurálas al tablero o a Sin asignar.</li>
+                <li data-es="Movelas al tablero eligiendo la columna destino." data-en="Move them to the board by choosing the target column.">Movelas al tablero eligiendo la columna destino.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="tour-row reverse">
+            <div class="tour-copy">
+              <h3 data-es="Números claros, decisiones mejores" data-en="Clear numbers, better decisions">Números claros, decisiones mejores</h3>
+              <p
+                data-es="Entendé tu semana de un vistazo: cuánto trabajaste, en qué categorías y qué tareas se están llevando más tiempo."
+                data-en="Understand your week at a glance: how much you worked, on which categories and which tasks are taking the most time."
+              >
+                Entendé tu semana de un vistazo: cuánto trabajaste, en qué categorías y qué tareas se
+                están llevando más tiempo.
+              </p>
+              <ul class="checklist">
+                <li data-es="Gráficos de horas por día, distribución por categoría y top 5 de tareas." data-en="Hours per day, category distribution and top 5 tasks charts.">Gráficos de horas por día, distribución por categoría y top 5 de tareas.</li>
+                <li data-es="Excesos por tarea y por día según tu límite de horas configurable." data-en="Task and daily excess based on your configurable hours limit.">Excesos por tarea y por día según tu límite de horas configurable.</li>
+                <li data-es="Incluí o excluí Sin asignar y elegí el formato de visualización."
+                  data-en="Include or exclude Unassigned and choose the display format.">Incluí o excluí Sin asignar y elegí el formato de visualización.</li>
+                <li data-es="Rango de fechas por período o personalizado." data-en="Date range by period or custom dates.">Rango de fechas por período o personalizado.</li>
+              </ul>
+            </div>
+            <div class="tour-shot">
+              <figure class="shot-frame">
+                <img
+                  src="assets/metrics.webp"
+                  width="1152"
+                  height="720"
+                  loading="lazy"
+                  alt="Panel de métricas de KanTick con horas totales, gráficos y excesos"
+                  data-es-alt="Panel de métricas de KanTick con horas totales, gráficos y excesos"
+                  data-en-alt="KanTick metrics dashboard with total hours, charts and excess analysis"
+                />
+              </figure>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-dark" id="customize">
+        <div class="wrap">
+          <div class="section-head">
+            <span class="kicker" data-es="Hacela tuya" data-en="Make it yours">Hacela tuya</span>
+            <h2 data-es="Se adapta a cómo trabajás." data-en="It adapts to how you work.">Se adapta a cómo trabajás.</h2>
+            <p
+              class="section-sub"
+              data-es="Idioma, tema, formato de fechas y notificaciones: ajustá cada detalle sin tocar la base de datos."
+              data-en="Language, theme, date format and notifications: tune every detail without touching the database."
+            >
+              Idioma, tema, formato de fechas y notificaciones: ajustá cada detalle sin tocar la base de
+              datos.
+            </p>
+          </div>
+          <div class="cards">
+            <article class="card">
+              <div class="icon-box">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4 1.4-1.4"/></svg>
+              </div>
+              <h3 data-es="Temas y 12 paletas" data-en="Themes and 12 palettes">Temas y 12 paletas</h3>
+              <p data-es="Modo claro, oscuro o sistema, con 12 paletas de colores para cada uno." data-en="Light, dark or system mode, with 12 color palettes for each.">Modo claro, oscuro o sistema, con 12 paletas de colores para cada uno.</p>
+            </article>
+            <article class="card">
+              <div class="icon-box">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4m8-4v4M3 10h18"/></svg>
+              </div>
+              <h3 data-es="Fechas y duraciones a tu gusto" data-en="Dates and durations your way">Fechas y duraciones a tu gusto</h3>
+              <p
+                data-es="Elegí formato de fecha (según idioma, dd/MM/yyyy, MM/dd/yyyy o yyyy-MM-dd), duración y métricas."
+                data-en="Choose date format (follow language, dd/MM/yyyy, MM/dd/yyyy or yyyy-MM-dd), duration and metrics formats."
+              >
+                Elegí formato de fecha (según idioma, dd/MM/yyyy, MM/dd/yyyy o yyyy-MM-dd), duración y
+                métricas.
+              </p>
+            </article>
+            <article class="card">
+              <div class="icon-box">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+              </div>
+              <h3 data-es="Tres idiomas, interfaz viva" data-en="Three languages, live UI">Tres idiomas, interfaz viva</h3>
+              <p data-es="Español, inglés y portugués con cambio instantáneo y recordado entre sesiones." data-en="Spanish, English and Portuguese with instant switching remembered across sessions.">Español, inglés y portugués con cambio instantáneo y recordado entre sesiones.</p>
+            </article>
+          </div>
+          <div class="chips" aria-label="Más funciones" data-es-aria="Más funciones" data-en-aria="More features">
+            <span class="chip" data-es="Editor de texto enriquecido" data-en="Rich text editor">Editor de texto enriquecido</span>
+            <span class="chip" data-es="Listas, títulos, enlaces e imágenes" data-en="Lists, headings, links and images">Listas, títulos, enlaces e imágenes</span>
+            <span class="chip" data-es="Adjuntos locales" data-en="Local attachments">Adjuntos locales</span>
+            <span class="chip" data-es="Historial de cambios por tarea" data-en="Per-task audit log">Historial de cambios por tarea</span>
+            <span class="chip" data-es="Categorías con icono y color" data-en="Categories with icon and color">Categorías con icono y color</span>
+            <span class="chip" data-es="Búsqueda y filtros" data-en="Search and filters">Búsqueda y filtros</span>
+            <span class="chip" data-es="Atajos Ctrl+N, Ctrl+K, Ctrl+S" data-en="Ctrl+N, Ctrl+K, Ctrl+S shortcuts">Atajos Ctrl+N, Ctrl+K, Ctrl+S</span>
+            <span class="chip" data-es="Instalador Windows · .deb · .rpm" data-en="Windows installer · .deb · .rpm">Instalador Windows · .deb · .rpm</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-light">
+        <div class="wrap">
+          <div class="section-head">
+            <span class="kicker" data-es="Cómo funciona" data-en="How it works">Cómo funciona</span>
+            <h2 data-es="Tres pasos y a producir." data-en="Three steps and you're in flow.">Tres pasos y a producir.</h2>
+          </div>
+          <div class="steps">
+            <article class="step">
+              <div class="step-num">1</div>
+              <h3 data-es="Organizá" data-en="Organize">Organizá</h3>
+              <p
+                data-es="Creá tareas con fecha, categoría y columna. Las ideas sueltas van a Sin asignar."
+                data-en="Create tasks with dates, category and column. Loose ideas go to Unassigned."
+              >
+                Creá tareas con fecha, categoría y columna. Las ideas sueltas van a Sin asignar.
+              </p>
+            </article>
+            <article class="step">
+              <div class="step-num">2</div>
+              <h3 data-es="Ejecutá" data-en="Focus">Ejecutá</h3>
+              <p
+                data-es="Arrastrá tarjetas, abrí el documento de la tarea, escribí con formato y poné el cronómetro."
+                data-en="Drag cards, open the task document, write rich text and start the timer."
+              >
+                Arrastrá tarjetas, abrí el documento de la tarea, escribí con formato y poné el
+                cronómetro.
+              </p>
+            </article>
+            <article class="step">
+              <div class="step-num">3</div>
+              <h3 data-es="Analizá" data-en="Improve">Analizá</h3>
+              <p
+                data-es="Revisá tus métricas, detectá excesos y ajustá tu límite diario para planificar mejor."
+                data-en="Review your metrics, spot excess work and tune your daily limit to plan better."
+              >
+                Revisá tus métricas, detectá excesos y ajustá tu límite diario para planificar mejor.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="download" id="download">
+        <div class="wrap download-grid">
+          <div>
+            <span class="kicker" data-es="Disponible ahora" data-en="Available now">Disponible ahora</span>
+            <h2 data-es="¿Listo para recuperar tu foco?" data-en="Ready to get your focus back?">¿Listo para recuperar tu foco?</h2>
+            <p
+              data-es="Descargá KanTick para Windows o Linux. Tus datos quedan en tu equipo y podés empezar en menos de un minuto."
+              data-en="Download KanTick for Windows or Linux. Your data stays on your computer and you can get started in under a minute."
+            >
+              Descargá KanTick para Windows o Linux. Tus datos quedan en tu
+              equipo y podés empezar en menos de un minuto.
+            </p>
+          </div>
+          <div class="download-actions">
+            <a
+              class="btn btn-primary"
+              href="#download"
+            >
+              <span data-es="Descargar para Windows" data-en="Download for Windows">Descargar para Windows</span>
+              <span aria-hidden="true">→</span>
+            </a>
+            <a
+              class="btn btn-ghost"
+              href="#download"
+            >
+              <span data-es="Descargar para Linux (.deb / .rpm)" data-en="Download for Linux (.deb / .rpm)"
+                >Descargar para Linux (.deb / .rpm)</span
+              >
+              <span aria-hidden="true">→</span>
+            </a>
+            <p class="download-small" data-es="Windows 10/11 (WebView2) · Linux x64 con WebKit2GTK 4.1 · Licencia MIT" data-en="Windows 10/11 (WebView2) · Linux x64 with WebKit2GTK 4.1 · MIT license">
+              Windows 10/11 (WebView2) · Linux x64 con WebKit2GTK 4.1 · Licencia MIT
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-light" id="faq">
+        <div class="wrap">
+          <div class="section-head">
+            <span class="kicker" data-es="Preguntas frecuentes" data-en="FAQ">Preguntas frecuentes</span>
+            <h2 data-es="Lo que conviene saber." data-en="Good to know.">Lo que conviene saber.</h2>
+          </div>
+          <div class="faq">
+            <details>
+              <summary data-es="¿Funciona sin conexión a internet?" data-en="Does it work offline?">¿Funciona sin conexión a internet?</summary>
+              <p data-es="Sí. KanTick es una aplicación de escritorio: las tareas, los tiempos, la configuración y los adjuntos se guardan localmente." data-en="Yes. KanTick is a desktop application: tasks, time entries, settings and attachments are stored locally.">Sí. KanTick es una aplicación de escritorio: las tareas, los tiempos, la configuración y los adjuntos se guardan localmente.</p>
+            </details>
+            <details>
+              <summary data-es="¿Dónde se guardan mis datos?" data-en="Where is my data stored?">¿Dónde se guardan mis datos?</summary>
+              <p data-es="En la carpeta de configuración de tu usuario (por ejemplo, AppData/Roaming/KanTick en Windows): una base SQLite app.db y la carpeta de adjuntos." data-en="In your user configuration folder (for example, AppData/Roaming/KanTick on Windows): an app.db SQLite database and the attachments folder.">En la carpeta de configuración de tu usuario (por ejemplo, AppData/Roaming/KanTick en Windows): una base SQLite app.db y la carpeta de adjuntos.</p>
+            </details>
+            <details>
+              <summary data-es="¿Puedo tener dos cronómetros activos?" data-en="Can I have two timers running?">¿Puedo tener dos cronómetros activos?</summary>
+              <p data-es="No: hay un único cronómetro global. Si iniciás el conteo en otra tarea, el tiempo de la anterior se guarda automáticamente y se avisa con una notificación." data-en="No: there is one global timer. If you start timing another task, the previous task's time is saved automatically and a notification tells you.">No: hay un único cronómetro global. Si iniciás el conteo en otra tarea, el tiempo de la anterior se guarda automáticamente y se avisa con una notificación.</p>
+            </details>
+            <details>
+              <summary data-es="¿Puedo corregir tiempo ya cargado?" data-en="Can I correct time I already logged?">¿Puedo corregir tiempo ya cargado?</summary>
+              <p data-es="Sí. En la pestaña Tiempo de cada tarea podés agregar, editar o eliminar entradas; el total y las métricas se recalculan al instante. El historial muestra los cambios con segundos exactos." data-en="Yes. In each task's Time tab you can add, edit or delete entries; totals and metrics update instantly. The audit log shows changes with exact seconds.">Sí. En la pestaña Tiempo de cada tarea podés agregar, editar o eliminar entradas; el total y las métricas se recalculan al instante. El historial muestra los cambios con segundos exactos.</p>
+            </details>
+            <details>
+              <summary data-es="¿En qué idiomas está disponible?" data-en="Which languages are available?">¿En qué idiomas está disponible?</summary>
+              <p data-es="La aplicación está disponible en español, inglés y portugués, y podés cambiar el idioma al instante desde Configuración → Preferencias." data-en="The app is available in Spanish, English and Portuguese, and you can switch language instantly from Settings → Preferences.">La aplicación está disponible en español, inglés y portugués, y podés cambiar el idioma al instante desde Configuración → Preferencias.</p>
+            </details>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-row">
+        <span data-es="© 2026 KanTick · Gestor Kanban con seguimiento de tiempo" data-en="© 2026 KanTick · Kanban task manager with time tracking">© 2026 KanTick · Gestor Kanban con seguimiento de tiempo</span>
+      </div>
+    </footer>
+
+    <script>
+      (() => {
+        const STORAGE_KEY = 'kantick-landing-lang';
+        const btnEs = document.getElementById('lang-es');
+        const btnEn = document.getElementById('lang-en');
+        const meta = document.querySelector('meta[name="description"]');
+        const textNodes = document.querySelectorAll('[data-es]');
+        const altNodes = document.querySelectorAll('[data-es-alt]');
+        const ariaNodes = document.querySelectorAll('[data-es-aria]');
+
+        function detectLang() {
+          try {
+            const stored = localStorage.getItem(STORAGE_KEY);
+            if (stored === 'es' || stored === 'en') return stored;
+          } catch {
+            // Storage may be unavailable (private mode / file URL).
+          }
+          const browser = (navigator.language || 'es').toLowerCase();
+          return browser.startsWith('es') ? 'es' : 'en';
+        }
+
+        function applyLang(lang) {
+          document.documentElement.lang = lang;
+          document.title =
+            lang === 'es'
+              ? 'KanTick — Tablero Kanban con seguimiento de tiempo'
+              : 'KanTick — Kanban board with time tracking';
+          if (meta) {
+            meta.setAttribute(
+              'content',
+              lang === 'es'
+                ? 'KanTick combina un tablero Kanban visual, cronómetro integrado y métricas claras en una app de escritorio local, rápida y privada.'
+                : 'KanTick combines a visual Kanban board, built-in timer and clear metrics in a fast, private, local-first desktop app.',
+            );
+          }
+          textNodes.forEach((el) => {
+            const value = el.dataset[lang];
+            if (value !== undefined) el.textContent = value;
+          });
+          altNodes.forEach((el) => {
+            const value = lang === 'es' ? el.dataset.esAlt : el.dataset.enAlt;
+            if (value !== undefined) el.alt = value;
+          });
+          ariaNodes.forEach((el) => {
+            const value = lang === 'es' ? el.dataset.esAria : el.dataset.enAria;
+            if (value !== undefined) el.setAttribute('aria-label', value);
+          });
+          btnEs?.setAttribute('aria-pressed', String(lang === 'es'));
+          btnEn?.setAttribute('aria-pressed', String(lang === 'en'));
+          try {
+            localStorage.setItem(STORAGE_KEY, lang);
+          } catch {
+            // Ignore storage errors.
+          }
+        }
+
+        btnEs?.addEventListener('click', () => applyLang('es'));
+        btnEn?.addEventListener('click', () => applyLang('en'));
+        applyLang(detectLang());
+      })();
+    </script>
+  </body>
+</html>

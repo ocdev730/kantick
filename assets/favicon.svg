@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="64" height="64" role="img" aria-label="KanTick">
+  <rect width="512" height="512" rx="112" fill="#18181B"/>
+  <rect x="64" y="152" width="104" height="208" rx="30" fill="#FAFAFA"/>
+  <path d="M248 260 L304 316 L408 200" fill="none" stroke="#A3E635" stroke-width="80" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
