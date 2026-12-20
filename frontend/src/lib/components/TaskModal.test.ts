@@ -146,6 +146,10 @@ describe('TaskModal', () => {
     expect(screen.getByText('Solo lectura')).toBeTruthy();
     expect(screen.getByText('Detalles')).toBeTruthy();
     expect((screen.getByLabelText('Título') as HTMLInputElement).readOnly).toBe(true);
+    // A readonly field must not steal autofocus (or show a caret).
+    await waitFor(() =>
+      expect(document.activeElement).toBe(document.querySelector('[role="dialog"]')),
+    );
     expect((screen.getByLabelText('Columna') as HTMLSelectElement).disabled).toBe(true);
     expect(screen.getByLabelText('Tiempo registrado').textContent).toContain('2h');
     expect(screen.queryByRole('button', { name: 'Negrita' })).toBeNull();
@@ -170,6 +174,38 @@ describe('TaskModal', () => {
     // Escape closes a read-only document directly.
     await fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('no cierra al hacer click en el fondo del modal en Nueva tarea', async () => {
+    const onClose = vi.fn();
+    render(TaskModal, {
+      props: { open: true, task: null, columns: [], categories: [], onClose },
+    });
+    const overlay = document.querySelector('[role="presentation"]')!;
+    await fireEvent.click(overlay);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('no cierra al hacer click en el fondo del modal al editar una tarea', async () => {
+    const onClose = vi.fn();
+    render(TaskModal, {
+      props: {
+        open: true,
+        task,
+        columns: [{ id: 1, name: 'Pendiente', color: '#000' }],
+        categories: [{ id: 1, name: 'Sin categoría', color: '#000', icon: '📋' }],
+        onClose,
+      },
+    });
+    const overlay = document.querySelector('[role="presentation"]')!;
+    await fireEvent.click(overlay);
+    expect(onClose).not.toHaveBeenCalled();
+
+    // En pantalla completa (documento) tampoco cierra al hacer click fuera.
+    await fireEvent.click(screen.getByRole('button', { name: 'Pantalla completa' }));
+    const documentOverlay = document.querySelector('[role="presentation"]')!;
+    await fireEvent.click(documentOverlay);
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('shows the new task title without edit tabs', async () => {
@@ -252,6 +288,52 @@ describe('TaskModal', () => {
 
     await fireEvent.click(await screen.findByRole('button', { name: 'Historial' }));
     expect(await screen.findByText('Tiempo registrado: 01:00:00 → 01:30:00')).toBeTruthy();
+  });
+
+  it('mueve la barra del editor a ancho completo fuera de la hoja en pantalla completa', async () => {
+    render(TaskModal, {
+      props: {
+        open: true,
+        task,
+        columns: [{ id: 1, name: 'Pendiente', color: '#000' }],
+        categories: [{ id: 1, name: 'Sin categoría', color: '#000', icon: '📋' }],
+        onClose: vi.fn(),
+      },
+    });
+    await waitFor(() => expect(document.querySelector('.rich-toolbar')).not.toBeNull());
+    expect(document.querySelector('.rich-toolbar')?.closest('.rich-editor')).not.toBeNull();
+    expect(document.querySelector('[role="dialog"]')?.className).toContain('max-h-[90vh]');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Pantalla completa' }));
+    await waitFor(() =>
+      expect(document.querySelector('[data-doc-toolbar] .rich-toolbar')).not.toBeNull(),
+    );
+    const toolbar = document.querySelector('.rich-toolbar')!;
+    expect(toolbar.closest('.card')).toBeNull();
+    expect(document.querySelector('[data-doc-toolbar]')?.parentElement?.classList).toContain(
+      'scroll-area',
+    );
+    expect(toolbar.classList.contains('w-full')).toBe(true);
+    expect(toolbar.classList.contains('justify-center')).toBe(true);
+    const toolbarWrapper = document.querySelector('[data-doc-toolbar] > div');
+    expect(toolbarWrapper?.className).toContain('mx-auto');
+    expect(toolbarWrapper?.className).toContain('max-w-[52rem]');
+    expect(document.querySelector('[role="dialog"]')?.className).not.toContain('max-h-[90vh]');
+    const documentHost = document.querySelector('.editor-host-document') as HTMLElement;
+    expect(documentHost.className).not.toContain('max-h-[min(14rem,16vh)]');
+    expect(documentHost.className).not.toContain('overflow-y-auto');
+
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(document.querySelector('[data-doc-toolbar]')).toBeNull());
+    await waitFor(() =>
+      expect(document.querySelector('.rich-toolbar')?.closest('.rich-editor')).not.toBeNull(),
+    );
+    expect(document.querySelector('.rich-toolbar')?.classList.contains('justify-center')).toBe(
+      false,
+    );
+    const compactHost = document.querySelector('.editor-host') as HTMLElement;
+    expect(compactHost.className).toContain('max-h-[min(14rem,16vh)]');
+    expect(compactHost.className).toContain('overflow-y-auto');
   });
 
   it('toggles full-screen document mode and Escape leaves it before closing', async () => {

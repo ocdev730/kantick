@@ -7,11 +7,11 @@
 
 /* Clásico uses explicit selectors; :root/.dark hold the default KanTick palette. */
 html[data-palette='clasico'] {
-  --bg-app: #edf4ff;
-  --bg-surface: #fbfeff;
-  --bg-subtle: #f4f9ff;
-  --bg-hover: #e3ecf9;
-  --border: #d6deea;
+  --bg-app: #e1e9f4;
+  --bg-surface: #f0f3f8;
+  --bg-subtle: #e8eef6;
+  --bg-hover: #d7e1ef;
+  --border: #ccd5e2;
   --border-strong: #b9c3d2;
   --text: #192332;
   --text-secondary: #424e5f;
@@ -63,11 +63,11 @@ html.dark[data-palette='clasico'] {
 }
 
 html[data-palette='oceano'] {
-  --bg-app: #e8f7f7;
-  --bg-surface: #f9ffff;
-  --bg-subtle: #f0fbfb;
-  --bg-hover: #ddf0f0;
-  --border: #d0e1e1;
+  --bg-app: #dcedee;
+  --bg-surface: #eef4f4;
+  --bg-subtle: #e4efef;
+  --bg-hover: #d2e6e6;
+  --border: #c5d8d8;
   --border-strong: #b2c8c7;
   --text: #0d2828;
   --text-secondary: #385352;
@@ -119,11 +119,11 @@ html.dark[data-palette='oceano'] {
 }
 
 html[data-palette='bosque'] {
-  --bg-app: #ecf7ee;
-  --bg-surface: #fbfffb;
-  --bg-subtle: #f3fbf5;
-  --bg-hover: #e2f0e5;
-  --border: #d5e1d8;
+  --bg-app: #e0ece2;
+  --bg-surface: #f0f4f0;
+  --bg-subtle: #e7efea;
+  --bg-hover: #d6e5d9;
+  --border: #c9d7cd;
   --border-strong: #b8c7bb;
   --text: #17271b;
   --text-secondary: #405245;
@@ -175,11 +175,11 @@ html.dark[data-palette='bosque'] {
 }
 
 html[data-palette='amatista'] {
-  --bg-app: #f5f1fd;
-  --bg-surface: #fefdff;
-  --bg-subtle: #faf7ff;
-  --bg-hover: #ede9f7;
-  --border: #dfdbe8;
+  --bg-app: #e9e4f2;
+  --bg-surface: #f2f1f4;
+  --bg-subtle: #eeebf4;
+  --bg-hover: #e1ddeb;
+  --border: #d3cfdd;
   --border-strong: #c5bfd0;
   --text: #251f30;
   --text-secondary: #50495c;
@@ -231,11 +231,11 @@ html.dark[data-palette='amatista'] {
 }
 
 html[data-palette='atardecer'] {
-  --bg-app: #fef0ec;
-  --bg-surface: #fffcfa;
-  --bg-subtle: #fff6f3;
-  --bg-hover: #f8e7e2;
-  --border: #e9dad5;
+  --bg-app: #f1e2de;
+  --bg-surface: #f2eeec;
+  --bg-subtle: #f2e9e6;
+  --bg-hover: #ecdbd6;
+  --border: #ddcfca;
   --border-strong: #d1beb7;
   --text: #301e17;
   --text-secondary: #5d4740;
@@ -288,11 +288,11 @@ html.dark[data-palette='atardecer'] {
 
 /* ---- Dracula ---- */
 html[data-palette='dracula'] {
-  --bg-app: #f3f1f8;
-  --bg-surface: #fdfcff;
-  --bg-subtle: #f8f6fc;
-  --bg-hover: #ece8f4;
-  --border: #ddd8e8;
+  --bg-app: #e7e4ed;
+  --bg-surface: #f0eff3;
+  --bg-subtle: #eceaf1;
+  --bg-hover: #e0dce8;
+  --border: #d1ccdf;
   --border-strong: #c3bdd3;
   --text: #282a36;
   --text-secondary: #4c4f60;
@@ -345,11 +345,11 @@ html.dark[data-palette='dracula'] {
 
 /* ---- Nord ---- */
 html[data-palette='nord'] {
-  --bg-app: #e5e9f0;
-  --bg-surface: #f8f9fc;
-  --bg-subtle: #eef1f6;
-  --bg-hover: #dfe4ec;
-  --border: #d2d9e4;
+  --bg-app: #d9dee6;
+  --bg-surface: #eceef3;
+  --bg-subtle: #e2e6ec;
+  --bg-hover: #d3dae4;
+  --border: #c6cfdc;
   --border-strong: #b5c0d0;
   --text: #242933;
   --text-secondary: #434c5e;
@@ -402,11 +402,11 @@ html.dark[data-palette='nord'] {
 
 /* ---- Tokyo Night ---- */
 html[data-palette='tokyo-night'] {
-  --bg-app: #e9eaf2;
-  --bg-surface: #fbfbff;
-  --bg-subtle: #f2f3fa;
-  --bg-hover: #e3e5f0;
-  --border: #d3d6e4;
+  --bg-app: #dde0e9;
+  --bg-surface: #eef0f7;
+  --bg-subtle: #e6e8f0;
+  --bg-hover: #d7dae6;
+  --border: #c7ccdc;
   --border-strong: #b5b9cc;
   --text: #1a1b26;
   --text-secondary: #3f445e;
@@ -459,11 +459,11 @@ html.dark[data-palette='tokyo-night'] {
 
 /* ---- Catppuccin (Latte / Mocha) ---- */
 html[data-palette='catppuccin'] {
-  --bg-app: #e6e9ef;
-  --bg-surface: #f7f8fb;
-  --bg-subtle: #eef0f5;
-  --bg-hover: #dfe3ec;
-  --border: #d3d7e0;
+  --bg-app: #dae0e7;
+  --bg-surface: #ebedf2;
+  --bg-subtle: #e2e6ec;
+  --bg-hover: #d3d9e3;
+  --border: #c7ccd8;
   --border-strong: #b6bcc9;
   --text: #4c4f69;
   --text-secondary: #5c607a;
@@ -516,11 +516,11 @@ html.dark[data-palette='catppuccin'] {
 
 /* ---- Gruvbox ---- */
 html[data-palette='gruvbox'] {
-  --bg-app: #f0e4bd;
-  --bg-surface: #fdf8e2;
-  --bg-subtle: #f7efd0;
-  --bg-hover: #ede1bb;
-  --border: #e0d3b0;
+  --bg-app: #e4d8b1;
+  --bg-surface: #f0ead3;
+  --bg-subtle: #eae2c4;
+  --bg-hover: #e1d5af;
+  --border: #d4c7a4;
   --border-strong: #c9b99a;
   --text: #3c3836;
   --text-secondary: #504945;
@@ -573,11 +573,11 @@ html.dark[data-palette='gruvbox'] {
 
 /* ---- One Dark / One Light ---- */
 html[data-palette='one-dark'] {
-  --bg-app: #edf0f4;
-  --bg-surface: #fbfcfd;
-  --bg-subtle: #f4f6f9;
-  --bg-hover: #e6e9ef;
-  --border: #dde1e8;
+  --bg-app: #e1e5ea;
+  --bg-surface: #eff0f2;
+  --bg-subtle: #e8ebef;
+  --bg-hover: #dadde3;
+  --border: #d5d9e0;
   --border-strong: #bfc5d0;
   --text: #24262c;
   --text-secondary: #494d57;
@@ -630,11 +630,11 @@ html.dark[data-palette='one-dark'] {
 
 /* ---- KanTick (default): icon palette graphite #18181B, white #FAFAFA, lime #A3E635 ---- */
 :root {
-  --bg-app: #f4f4f5;
-  --bg-surface: #fcfcfc;
-  --bg-subtle: #f7f7f8;
-  --bg-hover: #e9e9ec;
-  --border: #d4d4d8;
+  --bg-app: #e8e8ea;
+  --bg-surface: #f0f0f1;
+  --bg-subtle: #ececee;
+  --bg-hover: #dddde1;
+  --border: #c8c8cd;
   --border-strong: #a1a1aa;
   --text: #18181b;
   --text-secondary: #3f3f46;

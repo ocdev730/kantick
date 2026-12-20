@@ -3,7 +3,7 @@
  * the Wails backend. The editor library stays unaware of upload/storage details.
  */
 import * as App from '../wailsjs/wailsjs/go/main/App';
-import { isSafeImageSrc } from '../utils/richText';
+import { sanitizeImageSrc } from '../utils/richText';
 import { optimizeImage } from '../utils/imageOptimize';
 
 export interface UploadedEditorImage {
@@ -19,6 +19,6 @@ export interface UploadedEditorImage {
 export async function uploadEditorImage(file: File): Promise<UploadedEditorImage> {
   const optimized = await optimizeImage(file);
   const url = await App.SaveAttachment(optimized.base64);
-  if (!isSafeImageSrc(url)) throw new Error('El adjunto devolvió una URL inválida');
+  if (sanitizeImageSrc(url) === null) throw new Error('El adjunto devolvió una URL inválida');
   return { src: url, alt: optimized.name };
 }

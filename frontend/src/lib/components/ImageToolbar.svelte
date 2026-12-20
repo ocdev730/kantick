@@ -13,6 +13,7 @@
     onMove,
     onEditAlt,
     onReplace,
+    onDragStart = (_event: DragEvent) => {},
     onDelete,
   }: {
     selectedImage: SelectedImage;
@@ -22,6 +23,7 @@
     onMove: (direction: -1 | 1) => void;
     onEditAlt: () => void;
     onReplace: () => void;
+    onDragStart?: (event: DragEvent) => void;
     onDelete: () => void;
   } = $props();
 
@@ -43,6 +45,40 @@
   }
 </script>
 
+<span
+  class="icon-btn icon-btn-sm cursor-grab"
+  role="button"
+  tabindex="0"
+  draggable="true"
+  aria-label={t('editor.dragImage')}
+  title={t('editor.dragImage')}
+  ondragstart={onDragStart}
+>
+  <Icon name="grip" size={20} strokeWidth={4} />
+</span>
+<button
+  type="button"
+  class="icon-btn icon-btn-sm"
+  aria-label={t('editor.imageMoveUp')}
+  title={t('editor.imageMoveUp')}
+  disabled={selectedImage.index === 0}
+  onmousedown={preventToolbarBlur}
+  onclick={() => onMove(-1)}
+>
+  <Icon name="chevron-up" size={16} />
+</button>
+<button
+  type="button"
+  class="icon-btn icon-btn-sm"
+  aria-label={t('editor.imageMoveDown')}
+  title={t('editor.imageMoveDown')}
+  disabled={!canMoveDown}
+  onmousedown={preventToolbarBlur}
+  onclick={() => onMove(1)}
+>
+  <Icon name="chevron-down" size={16} />
+</button>
+<span class="mx-0.5 h-5 w-px" style="background: var(--border)" aria-hidden="true"></span>
 <span class="px-1 text-[11px] font-medium" style="color: var(--text-muted)">
   {t('editor.imageSize')}
 </span>
@@ -77,28 +113,6 @@
   </button>
 {/each}
 <span class="mx-0.5 h-5 w-px" style="background: var(--border)" aria-hidden="true"></span>
-<button
-  type="button"
-  class="icon-btn icon-btn-sm"
-  aria-label={t('editor.imageMoveUp')}
-  title={t('editor.imageMoveUp')}
-  disabled={selectedImage.index === 0}
-  onmousedown={preventToolbarBlur}
-  onclick={() => onMove(-1)}
->
-  <Icon name="chevron-up" size={16} />
-</button>
-<button
-  type="button"
-  class="icon-btn icon-btn-sm"
-  aria-label={t('editor.imageMoveDown')}
-  title={t('editor.imageMoveDown')}
-  disabled={!canMoveDown}
-  onmousedown={preventToolbarBlur}
-  onclick={() => onMove(1)}
->
-  <Icon name="chevron-down" size={16} />
-</button>
 <button
   type="button"
   class="icon-btn icon-btn-sm {selectedImage.attrs.alt ? 'active' : ''}"

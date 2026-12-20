@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { isSafeImageSrc } from '../utils/richText';
+  import { sanitizeImageSrc } from '../utils/richText';
   import Modal from '../ui/Modal.svelte';
   import Button from '../ui/Button.svelte';
   import IconButton from '../ui/IconButton.svelte';
@@ -34,7 +34,7 @@
   let fileInput = $state<HTMLInputElement | undefined>();
   let urlInput = $state<HTMLInputElement | undefined>();
 
-  const urlValid = $derived(/^https?:\/\//i.test(url.trim()) && isSafeImageSrc(url));
+  const urlValid = $derived(/^https?:\/\//i.test(url.trim()) && sanitizeImageSrc(url) !== null);
   const shownError = $derived(localError || error);
 
   $effect(() => {

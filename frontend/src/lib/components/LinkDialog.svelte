@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { isSafeLinkHref } from '../utils/richText';
+  import { sanitizeHref } from '../utils/richText';
   import Modal from '../ui/Modal.svelte';
   import Button from '../ui/Button.svelte';
   import IconButton from '../ui/IconButton.svelte';
@@ -27,7 +27,7 @@
   let localError = $state('');
   let urlInput = $state<HTMLInputElement | undefined>();
 
-  const valid = $derived(href.trim().length > 0 && isSafeLinkHref(href));
+  const valid = $derived(href.trim().length > 0 && sanitizeHref(href) !== null);
   const shownError = $derived(localError || error);
 
   $effect(() => {
@@ -42,7 +42,7 @@
 
   function apply() {
     const value = href.trim();
-    if (!value || !isSafeLinkHref(value)) {
+    if (!value || sanitizeHref(value) === null) {
       localError = t('editor.linkInvalid');
       return;
     }

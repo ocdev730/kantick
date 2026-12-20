@@ -7,6 +7,10 @@ const ALLOWED_SPECIFIERS = new Set([
   'text-rich-editor-ts',
   'text-rich-editor-ts/controller',
   'text-rich-editor-ts/editor.css',
+  'text-rich-editor-ts/plugins/codeHighlight',
+  'text-rich-editor-ts/plugins/imageTools',
+  'text-rich-editor-ts/html',
+  'text-rich-editor-ts/codeFormat',
 ]);
 
 function sourceFiles(directory: string): string[] {

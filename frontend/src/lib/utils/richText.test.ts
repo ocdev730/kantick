@@ -4,10 +4,10 @@ import {
   getPurifier,
   htmlPlainText,
   htmlToDocJSON,
-  isSafeImageSrc,
-  isSafeLinkHref,
   plainTextToDocJSON,
+  sanitizeHref,
   sanitizeHtml,
+  sanitizeImageSrc,
 } from './richText';
 
 /**
@@ -72,35 +72,37 @@ describe('htmlPlainText y countWords', () => {
   });
 });
 
-describe('isSafeImageSrc', () => {
+describe('sanitizeImageSrc', () => {
   const hash = 'c'.repeat(64);
 
   it('acepta adjuntos, http(s) y data:image seguras', () => {
-    expect(isSafeImageSrc(`/attachments/${hash}.webp`)).toBe(true);
-    expect(isSafeImageSrc('https://example.com/a.png')).toBe(true);
-    expect(isSafeImageSrc('http://example.com/a.jpg')).toBe(true);
-    expect(isSafeImageSrc('data:image/png;base64,iVBORw0KGgo=')).toBe(true);
-    expect(isSafeImageSrc('fotos/a.png')).toBe(true);
+    expect(sanitizeImageSrc(`/attachments/${hash}.webp`)).toBe(`/attachments/${hash}.webp`);
+    expect(sanitizeImageSrc('https://example.com/a.png')).toBe('https://example.com/a.png');
+    expect(sanitizeImageSrc('http://example.com/a.jpg')).toBe('http://example.com/a.jpg');
+    expect(sanitizeImageSrc('data:image/png;base64,iVBORw0KGgo=')).toBe(
+      'data:image/png;base64,iVBORw0KGgo=',
+    );
+    expect(sanitizeImageSrc('fotos/a.png')).toBe('fotos/a.png');
   });
 
   it('rechaza esquemas peligrosos, protocol-relative y SVG data', () => {
-    expect(isSafeImageSrc('javascript:alert(1)')).toBe(false);
-    expect(isSafeImageSrc('//evil.example/a.png')).toBe(false);
-    expect(isSafeImageSrc('data:image/svg+xml;base64,PHN2Zz4=')).toBe(false);
-    expect(isSafeImageSrc('/attachments/../../etc/passwd')).toBe(false);
-    expect(isSafeImageSrc('https://example.com/a b.png')).toBe(false);
+    expect(sanitizeImageSrc('javascript:alert(1)')).toBeNull();
+    expect(sanitizeImageSrc('//evil.example/a.png')).toBeNull();
+    expect(sanitizeImageSrc('data:image/svg+xml;base64,PHN2Zz4=')).toBeNull();
+    expect(sanitizeImageSrc('/attachments/../../etc/passwd')).toBeNull();
+    expect(sanitizeImageSrc('https://example.com/a b.png')).toBeNull();
   });
 });
 
-describe('isSafeLinkHref', () => {
+describe('sanitizeHref', () => {
   it('acepta http(s), mailto y relativas; rechaza javascript y protocol-relative', () => {
-    expect(isSafeLinkHref('https://example.com')).toBe(true);
-    expect(isSafeLinkHref('mailto:a@b.com')).toBe(true);
-    expect(isSafeLinkHref('#seccion')).toBe(true);
-    expect(isSafeLinkHref('/docs')).toBe(true);
-    expect(isSafeLinkHref('javascript:alert(1)')).toBe(false);
-    expect(isSafeLinkHref('//evil.example')).toBe(false);
-    expect(isSafeLinkHref('dos palabras')).toBe(false);
+    expect(sanitizeHref('https://example.com')).toBe('https://example.com');
+    expect(sanitizeHref('mailto:a@b.com')).toBe('mailto:a@b.com');
+    expect(sanitizeHref('#seccion')).toBe('#seccion');
+    expect(sanitizeHref('/docs')).toBe('/docs');
+    expect(sanitizeHref('javascript:alert(1)')).toBeNull();
+    expect(sanitizeHref('//evil.example')).toBeNull();
+    expect(sanitizeHref('dos palabras')).toBeNull();
   });
 });
 

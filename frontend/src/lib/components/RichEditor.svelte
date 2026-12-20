@@ -8,44 +8,52 @@
    */
   import { tick, untrack } from 'svelte';
   import 'text-rich-editor-ts/editor.css';
-  import { getPurifier, htmlToDocJSON, isSafeImageSrc, sanitizeHtml } from '../utils/richText';
+  import {
+    EMPTY_TOOLBAR_STATE,
+    type ActiveCodeBlock,
+    type EditorSnapshot,
+    type RichEditorController,
+    type SelectedImage,
+    type ToolbarState,
+  } from 'text-rich-editor-ts/controller';
+  import {
+    getPurifier,
+    htmlToDocJSON,
+    sanitizeHref,
+    sanitizeHtml,
+    sanitizeImageSrc,
+  } from '../utils/richText';
   import { isImageFile } from '../utils/imageOptimize';
   import { uploadEditorImage } from '../services/editorAttachments';
-  import { EMPTY_TOOLBAR_STATE } from '../utils/editorUi';
   import { toastError } from '../stores/toasts.svelte.ts';
   import RichEditorToolbar from './RichEditorToolbar.svelte';
   import ImageDialog from './ImageDialog.svelte';
   import ImageAltDialog from './ImageAltDialog.svelte';
   import ImageToolbar from './ImageToolbar.svelte';
   import LinkDialog from './LinkDialog.svelte';
-  import { portal } from '../ui/portal';
+  import CodeBlockDialog from './CodeBlockDialog.svelte';
+  import CodeBlockToolbar from './CodeBlockToolbar.svelte';
+  import EditorContextMenu from './EditorContextMenu.svelte';
+  import { portal, portalTo } from '../ui/portal';
   import { t } from '../i18n/index.svelte.ts';
-  import type { EditorState } from 'text-rich-editor-ts';
-  import type {
-    EditorSnapshot,
-    RichEditorController,
-    SelectedImage,
-    ToolbarState,
-  } from 'text-rich-editor-ts/controller';
-
-  type ListKind = 'bullet' | 'ordered' | 'check';
+  import type { ToolbarActions, ToolbarListKind } from './editorToolbar';
 
   let {
     value = $bindable(''),
     placeholder = '',
-    disabled = false,
     readonly = false,
     id = '',
     ariaLabel = '',
     variant = 'compact',
+    toolbarTarget = undefined,
   }: {
     value?: string;
     placeholder?: string;
-    disabled?: boolean;
     readonly?: boolean;
     id?: string;
     ariaLabel?: string;
     variant?: 'compact' | 'document';
+    toolbarTarget?: HTMLElement | null;
   } = $props();
 
   // Host where `mountEditor` inserts its contenteditable.
@@ -56,8 +64,6 @@
   let viewDom: HTMLDivElement | null = $state(null);
   // When the editor cannot mount, the component degrades to a textarea.
   let failed = $state(false);
-  // Toolbar state (immutable; refreshed on every transaction).
-  let editorState = $state.raw<EditorState | null>(null);
 
   let controller: RichEditorController | null = null;
   // Last version of `value` that came out of the editor. A different `value`
@@ -80,15 +86,46 @@
   let showLinkDialog = $state(false);
   let linkError = $state('');
   let showAltDialog = $state(false);
+  let showCodeDialog = $state(false);
+  let codeDialogInitialText = $state('');
+  let contextMenu = $state<{ x: number; y: number } | null>(null);
 
   // Floating image toolbar (selected block image)
   let imageToolbarEl = $state<HTMLDivElement | null>(null);
   let imageToolbarPos = $state({ top: 0, left: 0 });
 
+  // Floating code block toolbar
+  let codeToolbarEl = $state<HTMLDivElement | null>(null);
+  let codeToolbarPos = $state({ top: 0, left: 0 });
+  let editorFocused = $state(false);
+  let showNodeOutlines = $state(false);
+  let codeCopied = $state(false);
+  let copyResetTimer: ReturnType<typeof setTimeout> | undefined;
+  let blockDrag: { index: number; type: 'code_block' | 'block_image' } | null = null;
+
   let toolbarState = $state.raw<ToolbarState>(EMPTY_TOOLBAR_STATE);
   let selectedImage = $state.raw<SelectedImage | null>(null);
-  const isReadOnly = $derived(disabled || readonly);
+  let activeCodeBlock = $state.raw<ActiveCodeBlock | null>(null);
+  let blockCount = $state(0);
+  const isReadOnly = $derived(readonly);
   const toolbarDisabled = $derived(isReadOnly || !ready);
+  const codeBlockIndex = $derived(
+    activeCodeBlock?.path.length === 1 ? (activeCodeBlock.path[0]?.index ?? null) : null,
+  );
+  const canMoveCodeUp = $derived(codeBlockIndex !== null && codeBlockIndex > 0);
+  const canMoveCodeDown = $derived(codeBlockIndex !== null && codeBlockIndex < blockCount - 1);
+  const showCodeToolbar = $derived(
+    Boolean(
+      activeCodeBlock &&
+      ready &&
+      !isReadOnly &&
+      !showCodeDialog &&
+      !showImageDialog &&
+      !showLinkDialog &&
+      !showAltDialog &&
+      editorFocused,
+    ),
+  );
 
   // Mounting. The effect depends on `host` and `generation`: when the value
   // comes from outside (another open task, a form reset) the generation is
@@ -109,12 +146,13 @@
     let localController: RichEditorController | null = null;
     const initialValue = untrack(() => value);
     const initialPlaceholder = untrack(() => placeholder);
-    const initialDisabled = untrack(() => disabled || readonly);
+    const initialDisabled = untrack(() => readonly);
 
     const applySnapshot = (snapshot: EditorSnapshot) => {
-      editorState = snapshot.state;
       toolbarState = snapshot.toolbar;
       selectedImage = snapshot.selectedImage;
+      activeCodeBlock = snapshot.activeCodeBlock;
+      blockCount = snapshot.blockCount;
       if (snapshot.state.doc === lastDoc) return;
       lastDoc = snapshot.state.doc;
       const html = sanitizeHtml(localController ? localController.getHTML() : '');
@@ -131,7 +169,10 @@
         if (!getPurifier()) {
           throw new Error('DOMPurify no está disponible en este entorno');
         }
-        const controllerLib = await import('text-rich-editor-ts/controller');
+        const [controllerLib, highlightLib] = await Promise.all([
+          import('text-rich-editor-ts/controller'),
+          import('text-rich-editor-ts/plugins/codeHighlight'),
+        ]);
         if (cancelled) return;
 
         localController = controllerLib.createRichEditor({
@@ -139,6 +180,7 @@
           docJSON: htmlToDocJSON(initialValue),
           editable: !initialDisabled,
           placeholder: initialPlaceholder || t('editor.placeholder'),
+          plugins: [highlightLib.codeHighlight()],
           onChange: (snapshot) => {
             if (cancelled) return;
             applySnapshot(snapshot);
@@ -153,9 +195,10 @@
         viewDom = localController.view.dom;
         const initialSnapshot = localController.getSnapshot();
         lastDoc = initialSnapshot.state.doc;
-        editorState = initialSnapshot.state;
         toolbarState = initialSnapshot.toolbar;
         selectedImage = initialSnapshot.selectedImage;
+        activeCodeBlock = initialSnapshot.activeCodeBlock;
+        blockCount = initialSnapshot.blockCount;
         // What the editor represents is exactly the received `value`, even when
         // its canonical serialization differs (legacy plain-text description,
         // non-canonical HTML): that way the external detector does not remount
@@ -183,9 +226,10 @@
       ready = false;
       viewDom = null;
       controller = null;
-      editorState = null;
       toolbarState = EMPTY_TOOLBAR_STATE;
       selectedImage = null;
+      activeCodeBlock = null;
+      blockCount = 0;
       lastDoc = null;
       syncedValue = null;
       localController?.destroy();
@@ -214,6 +258,240 @@
     else element.removeAttribute('id');
     if (ariaLabel) element.setAttribute('aria-label', ariaLabel);
     else element.removeAttribute('aria-label');
+  });
+
+  // Track editor focus so the code block toolbar only shows while editing it.
+  $effect(() => {
+    const element = viewDom;
+    if (!element) return;
+    const onFocus = () => {
+      editorFocused = true;
+    };
+    element.addEventListener('focus', onFocus);
+    return () => {
+      element.removeEventListener('focus', onFocus);
+      editorFocused = false;
+    };
+  });
+
+  // Hide on pointer interactions outside the editor, but keep it while the
+  // user operates the floating toolbar (including its native language select,
+  // which temporarily moves focus away from the contenteditable).
+  $effect(() => {
+    if (!ready) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (codeToolbarEl?.contains(target)) return;
+      if (rootEl?.contains(target)) return;
+      if (toolbarTarget?.contains(target)) return;
+      editorFocused = false;
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  });
+
+  $effect(() => () => {
+    if (copyResetTimer) clearTimeout(copyResetTimer);
+  });
+
+  function codeBlockDomElement(blockStart: number): HTMLElement | null {
+    const dom = viewDom;
+    if (!dom) return null;
+    const selection = window.getSelection();
+    const anchor = selection?.anchorNode;
+    if (anchor && dom.contains(anchor)) {
+      const element =
+        anchor.nodeType === Node.ELEMENT_NODE ? (anchor as HTMLElement) : anchor.parentElement;
+      const pre = element?.closest('pre');
+      if (pre && dom.contains(pre)) return pre as HTMLElement;
+    }
+    const state = controller?.state;
+    if (!state) return null;
+    let index = 0;
+    let found = -1;
+    state.doc.descendants((node, pos) => {
+      if (node.type.name === 'code_block') {
+        if (pos === blockStart) found = index;
+        index += 1;
+      }
+    });
+    const pres = dom.querySelectorAll<HTMLElement>('pre');
+    return (found >= 0 ? pres[found] : pres[0]) ?? null;
+  }
+
+  function clearBlockDropIndicator() {
+    for (const child of Array.from(viewDom?.children ?? [])) {
+      child.classList.remove('tr-block-drop-before', 'tr-block-drop-after');
+    }
+  }
+
+  function blockDropBoundaryAt(clientY: number, target: EventTarget | null): number {
+    const dom = viewDom;
+    if (!dom) return 0;
+    const blocks = Array.from(dom.children) as HTMLElement[];
+    if (!blocks.length) return 0;
+    let measured = false;
+    for (let index = 0; index < blocks.length; index += 1) {
+      const rect = blocks[index].getBoundingClientRect();
+      if (rect.height > 0) {
+        measured = true;
+        if (clientY < rect.top + rect.height / 2) return index;
+      }
+    }
+    if (measured) return blocks.length;
+    let node = target instanceof Node ? target : null;
+    while (node && node.parentNode && node.parentNode !== dom) node = node.parentNode;
+    if (node && node.parentNode === dom) {
+      const index = Array.prototype.indexOf.call(dom.childNodes, node);
+      if (index >= 0) return index + 1;
+    }
+    return blocks.length;
+  }
+
+  function updateBlockDropIndicator(boundary: number) {
+    const dom = viewDom;
+    if (!dom) return;
+    const blocks = Array.from(dom.children) as HTMLElement[];
+    for (const block of blocks) {
+      block.classList.remove('tr-block-drop-before', 'tr-block-drop-after');
+    }
+    if (boundary < blocks.length) {
+      blocks[boundary]?.classList.add('tr-block-drop-before');
+    } else if (blocks.length) {
+      blocks[blocks.length - 1]?.classList.add('tr-block-drop-after');
+    }
+  }
+
+  function startBlockDrag(event: DragEvent, index: number, type: 'code_block' | 'block_image') {
+    blockDrag = { index, type };
+    const dataTransfer = event.dataTransfer;
+    if (dataTransfer) {
+      try {
+        dataTransfer.setData(
+          type === 'block_image' ? 'application/x-tr-block-image' : 'application/x-tr-code-block',
+          String(index),
+        );
+        dataTransfer.effectAllowed = 'move';
+      } catch {
+        // Ignore dataTransfer implementations without custom types.
+      }
+    }
+  }
+
+  function onCodeDragStart(event: DragEvent) {
+    if (!controller) {
+      event.preventDefault();
+      return;
+    }
+    const located = controller.getActiveCodeBlock();
+    const sourceIndex = located?.path.length === 1 ? located.path[0]?.index : undefined;
+    if (sourceIndex === undefined) {
+      event.preventDefault();
+      return;
+    }
+    startBlockDrag(event, sourceIndex, 'code_block');
+  }
+
+  function onImageDragStart(event: DragEvent) {
+    if (!controller || !selectedImage) {
+      event.preventDefault();
+      return;
+    }
+    const child = controller.state.doc.content.child(selectedImage.index);
+    if (!child || child.type.name !== 'block_image') {
+      event.preventDefault();
+      return;
+    }
+    startBlockDrag(event, selectedImage.index, 'block_image');
+  }
+
+  function moveTopLevelBlock(
+    sourceIndex: number,
+    boundary: number,
+    type: 'code_block' | 'block_image',
+  ) {
+    if (!controller) return;
+    const source = controller.state.doc.content.child(sourceIndex);
+    if (!source || source.type.name !== type) return;
+    if (controller.moveTopLevelBlock(sourceIndex, boundary)) editorFocused = true;
+  }
+
+  function moveCodeBlock(direction: -1 | 1) {
+    if (!controller) return;
+    if (controller.moveCodeBlock(direction)) editorFocused = true;
+  }
+
+  // Drag & drop for top-level blocks (code blocks and images), with a drop indicator.
+  $effect(() => {
+    const element = viewDom;
+    if (!element) return;
+    const onDragOver = (event: DragEvent) => {
+      if (!blockDrag) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+      updateBlockDropIndicator(blockDropBoundaryAt(event.clientY, event.target));
+    };
+    const onDrop = (event: DragEvent) => {
+      if (!blockDrag) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const drag = blockDrag;
+      blockDrag = null;
+      clearBlockDropIndicator();
+      const boundary = blockDropBoundaryAt(event.clientY, event.target);
+      moveTopLevelBlock(drag.index, boundary, drag.type);
+    };
+    const onDragEnd = () => {
+      blockDrag = null;
+      clearBlockDropIndicator();
+    };
+    element.addEventListener('dragover', onDragOver);
+    element.addEventListener('drop', onDrop);
+    element.addEventListener('dragend', onDragEnd);
+    window.addEventListener('dragend', onDragEnd, true);
+    return () => {
+      element.removeEventListener('dragover', onDragOver);
+      element.removeEventListener('drop', onDrop);
+      element.removeEventListener('dragend', onDragEnd);
+      window.removeEventListener('dragend', onDragEnd, true);
+      blockDrag = null;
+      clearBlockDropIndicator();
+    };
+  });
+
+  // Position the floating code toolbar next to its <pre> block.
+  $effect(() => {
+    const active = activeCodeBlock;
+    const toolbar = codeToolbarEl;
+    if (!showCodeToolbar || !active || !viewDom || !toolbar) return;
+    let scheduled = false;
+    const update = () => {
+      scheduled = false;
+      const pre = codeBlockDomElement(active.target.start);
+      if (!pre || !codeToolbarEl) return;
+      const rect = pre.getBoundingClientRect();
+      const box = codeToolbarEl.getBoundingClientRect();
+      const gap = 8;
+      let top = rect.top - box.height - gap;
+      if (top < gap) {
+        top = Math.min(window.innerHeight - box.height - gap, rect.bottom + gap);
+      }
+      const left = Math.max(gap, Math.min(window.innerWidth - box.width - gap, rect.left));
+      codeToolbarPos = { top, left };
+    };
+    const schedule = () => {
+      if (scheduled) return;
+      scheduled = true;
+      void tick().then(update);
+    };
+    schedule();
+    window.addEventListener('scroll', schedule, true);
+    window.addEventListener('resize', schedule);
+    return () => {
+      window.removeEventListener('scroll', schedule, true);
+      window.removeEventListener('resize', schedule);
+    };
   });
 
   // Position the floating toolbar next to the selected block image, following
@@ -287,10 +565,22 @@
         .filter((item) => item.kind === 'file')
         .map((item) => item.getAsFile())
         .filter((file): file is File => file !== null && isImageFile(file));
-      if (!files.length) return;
+      if (files.length) {
+        event.preventDefault();
+        event.stopPropagation();
+        void uploadFiles(files);
+        return;
+      }
+      const html = event.clipboardData?.getData('text/html') ?? '';
+      if (!html) return;
+      const ok = controller.pasteHTML(html, {
+        validateHref: sanitizeHref,
+        validateImageSrc: sanitizeImageSrc,
+      });
+      if (!ok) return;
       event.preventDefault();
       event.stopPropagation();
-      void uploadFiles(files);
+      editorFocused = true;
     };
 
     const handleDrop = (event: DragEvent) => {
@@ -311,6 +601,9 @@
       el.removeEventListener('drop', handleDrop, false);
     };
   });
+
+  // Copy/cut are handled by the library core (accurate nested-list clipboard
+  // payload + single-step cut cleanup). The host only adapts the context menu.
 
   // ---- Toolbar actions ----
 
@@ -334,24 +627,181 @@
         if (state.inBlockquote) controller.lift();
         else controller.wrapIn('blockquote');
         break;
-      case 'code_block':
-        if (state.inCodeBlock) controller.setBlockType('paragraph');
-        else controller.setBlockType('code_block');
-        break;
     }
   }
 
-  function onList(kind: ListKind) {
-    controller?.toggleList(kind);
+  function onList(kind: ToolbarListKind) {
+    if (!controller) return;
+    if (controller.toggleListItem(kind)) editorFocused = true;
+  }
+
+  function onIndent() {
+    if (!controller) return;
+    if (controller.indentList()) editorFocused = true;
+  }
+
+  function onOutdent() {
+    if (!controller) return;
+    if (controller.outdentList()) editorFocused = true;
+  }
+
+  function openCodeBlockDialog() {
+    if (!controller) return;
+    const state = controller.state;
+    codeDialogInitialText = state.selection.empty
+      ? ''
+      : state.doc.textBetween(state.selection.from, state.selection.to, '\n');
+    showCodeDialog = true;
+  }
+
+  function closeCodeBlockDialog() {
+    showCodeDialog = false;
+  }
+
+  function insertCodeBlock(language: string, format: boolean, text: string) {
+    if (!controller) return;
+    const ok = controller.insertCodeBlock({ language: language || null, format, text });
+    if (!ok) return;
+    showCodeDialog = false;
+    void tick().then(() => {
+      controller?.focus();
+      editorFocused = true;
+    });
+  }
+
+  function onCodeLanguage(language: string) {
+    if (!controller) return;
+    controller.setCodeBlockLanguage(language || null);
+  }
+
+  function formatActiveCodeBlock(): boolean {
+    if (!controller) return false;
+    const ok = controller.formatCodeBlock();
+    if (ok) editorFocused = true;
+    return ok;
+  }
+
+  async function onCopyCode() {
+    if (!controller) return;
+    const located = controller.getActiveCodeBlock();
+    if (!located) return;
+    const source = located.block.textBetween(0, located.block.content.size);
+    try {
+      await navigator.clipboard.writeText(source);
+      codeCopied = true;
+      if (copyResetTimer) clearTimeout(copyResetTimer);
+      copyResetTimer = setTimeout(() => {
+        codeCopied = false;
+      }, 1500);
+    } catch {
+      toastError(t('editor.copyCodeError'));
+    }
+  }
+
+  function onRemoveCodeFormat() {
+    if (!controller) return;
+    if (controller.removeCodeBlockFormat()) editorFocused = true;
+  }
+
+  function onDeleteCodeBlock() {
+    if (!controller) return;
+    if (controller.deleteCodeBlock()) editorFocused = true;
   }
 
   function onUndo() {
     controller?.undo();
   }
 
+  async function writeSelectionClipboard(html: string, plainText: string): Promise<boolean> {
+    try {
+      if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            'text/html': new Blob([html], { type: 'text/html' }),
+            'text/plain': new Blob([plainText], { type: 'text/plain' }),
+          }),
+        ]);
+        return true;
+      }
+    } catch {
+      // Fall back to plain text when rich clipboard writing is unavailable.
+    }
+    try {
+      await navigator.clipboard.writeText(plainText);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function handleEditorContextMenu(event: MouseEvent) {
+    if (!controller || isReadOnly || !viewDom) return;
+    const target = event.target;
+    if (!(target instanceof Node) || !viewDom.contains(target)) return;
+    if (controller.state.selection.empty) return;
+    event.preventDefault();
+    contextMenu = { x: event.clientX, y: event.clientY };
+  }
+
+  async function onContextCopy() {
+    if (!controller) return;
+    const state = controller.state;
+    if (!state.selection.empty) {
+      const payload = controller.getSelectionClipboard();
+      const ok = await writeSelectionClipboard(payload.html, payload.plainText);
+      if (!ok) toastError(t('editor.copySelectionError'));
+    }
+    contextMenu = null;
+    controller.focus();
+    editorFocused = true;
+  }
+
+  async function onContextCut() {
+    if (!controller) return;
+    const state = controller.state;
+    if (state.selection.empty) {
+      contextMenu = null;
+      return;
+    }
+    const payload = controller.getSelectionClipboard();
+    const ok = await writeSelectionClipboard(payload.html, payload.plainText);
+    if (ok) {
+      try {
+        controller.deleteSelection(false);
+        controller.focus();
+        editorFocused = true;
+      } catch {
+        toastError(t('editor.copySelectionError'));
+      }
+    } else {
+      toastError(t('editor.copySelectionError'));
+    }
+    contextMenu = null;
+  }
+
+  function onContextClearFormat() {
+    if (!controller) return;
+    if (controller.clearFormatting()) editorFocused = true;
+    contextMenu = null;
+  }
+
   function onRedo() {
     controller?.redo();
   }
+
+  const toolbarActions: ToolbarActions = {
+    onMark,
+    onBlock,
+    onList,
+    onIndent,
+    onOutdent,
+    onLink: openLinkDialog,
+    onImage: openImageDialog,
+    onCodeBlock: openCodeBlockDialog,
+    onUndo,
+    onRedo,
+    onToggleOutlines: () => (showNodeOutlines = !showNodeOutlines),
+  };
 
   function openLinkDialog() {
     linkError = '';
@@ -435,7 +885,8 @@
   }
 
   function imageFromUrl(url: string, alt: string) {
-    if (!isSafeImageSrc(url)) {
+    const safeUrl = sanitizeImageSrc(url);
+    if (!safeUrl) {
       imageError = 'URL de imagen no válida';
       return;
     }
@@ -444,9 +895,9 @@
     let ok = false;
     if (mode === 'replace') {
       const current = controller.getSelectedImage();
-      ok = controller.setImageAttrs({ src: url, alt: alt || current?.attrs.alt || null }, false);
+      ok = controller.setImageAttrs({ src: safeUrl, alt: alt || current?.attrs.alt || null }, false);
     } else {
-      ok = controller.insertImage({ src: url, alt: alt || null });
+      ok = controller.insertImage({ src: safeUrl, alt: alt || null });
     }
     if (ok) {
       showImageDialog = false;
@@ -492,16 +943,16 @@
   bind:this={rootEl}
   class="{variant === 'document'
     ? 'rich-editor rich-editor-document w-full'
-    : 'rich-editor w-full rounded-md border text-sm focus-within:border-transparent focus-within:ring-2'} {disabled &&
-  !readonly
-    ? 'opacity-60'
-    : ''} {readonly ? 'rich-editor-readonly' : ''}"
+    : 'rich-editor w-full rounded-md border text-sm focus-within:border-transparent focus-within:ring-2'} {readonly
+    ? 'rich-editor-readonly'
+    : ''} {showNodeOutlines ? 'show-node-outlines' : ''}"
   style={variant === 'document'
-    ? 'color: var(--text)'
-    : `color: var(--text); background: var(--bg-surface); border-color: var(--border-strong); --tw-ring-color: var(--accent)`}
+    ? 'color: #111827; background: #f3f4f6'
+    : `color: #111827; background: #f3f4f6; border-color: var(--border-strong); --tw-ring-color: var(--accent)`}
   ondragstart={(event) => event.stopPropagation()}
   ondragenter={(event) => event.stopPropagation()}
   ondrop={(event) => event.stopPropagation()}
+  oncontextmenu={handleEditorContextMenu}
 >
   {#if failed}
     <!-- Degradación: si el editor no puede montar (sin DOMPurify, chunk que no
@@ -509,28 +960,32 @@
     <textarea
       id={id || undefined}
       aria-label={ariaLabel || undefined}
-      class="min-h-24 w-full resize-vertical bg-transparent px-3 py-2 outline-none"
+      class="min-h-24 w-full resize-vertical bg-transparent px-3 py-2 outline-none {variant ===
+      'compact'
+        ? 'max-h-[min(14rem,16vh)]'
+        : ''}"
       {placeholder}
-      disabled={disabled || readonly}
+      disabled={readonly}
       bind:value></textarea>
   {:else}
     {#if !readonly}
-      <RichEditorToolbar
-        {toolbarState}
-        disabled={toolbarDisabled}
-        {onMark}
-        {onBlock}
-        {onList}
-        onLink={openLinkDialog}
-        onImage={openImageDialog}
-        {onUndo}
-        {onRedo}
-      />
+      <div
+        use:portalTo={toolbarTarget}
+        class={variant === 'document' ? 'mx-auto w-full max-w-[52rem]' : 'w-full'}
+      >
+        <RichEditorToolbar
+          {toolbarState}
+          disabled={toolbarDisabled}
+          centered={variant === 'document'}
+          outlines={showNodeOutlines}
+          actions={toolbarActions}
+        />
+      </div>
     {/if}
     <div
       class={variant === 'document'
         ? 'editor-host editor-host-document py-2'
-        : 'editor-host min-h-24 px-3 py-2'}
+        : 'editor-host max-h-[min(14rem,16vh)] min-h-24 overflow-y-auto overscroll-contain px-3 py-2'}
       bind:this={host}
     ></div>
   {/if}
@@ -548,13 +1003,42 @@
   >
     <ImageToolbar
       {selectedImage}
-      canMoveDown={selectedImage.index < (editorState?.doc.content.childCount ?? 1) - 1}
+      canMoveDown={selectedImage.index < blockCount - 1}
       onWidth={(width) => controller?.setImageAttrs({ width }, false)}
       onAlign={(align) => controller?.setImageAttrs({ align }, false)}
       onMove={(direction) => controller?.moveImage(direction, false)}
       onEditAlt={openAltDialog}
       onReplace={openReplaceImageDialog}
+      onDragStart={onImageDragStart}
       onDelete={() => controller?.removeImage(false)}
+    />
+  </div>
+{/if}
+
+{#if activeCodeBlock && showCodeToolbar}
+  <div
+    bind:this={codeToolbarEl}
+    use:portal
+    class="fixed z-[70] flex max-w-[calc(100vw-1rem)] flex-wrap items-center gap-1 rounded-lg border p-1 shadow-xl"
+    style="top: {codeToolbarPos.top}px; left: {codeToolbarPos.left}px; border-color: var(--border); background: var(--bg-surface); color: var(--text)"
+    role="toolbar"
+    aria-label={t('editor.codeBlockTools')}
+    data-code-toolbar
+  >
+    <CodeBlockToolbar
+      codeLanguage={activeCodeBlock.language}
+      copied={codeCopied}
+      canDrag={activeCodeBlock.path.length === 1}
+      canMoveUp={canMoveCodeUp}
+      canMoveDown={canMoveCodeDown}
+      onLanguage={onCodeLanguage}
+      onFormat={formatActiveCodeBlock}
+      onCopy={onCopyCode}
+      onRemoveFormat={onRemoveCodeFormat}
+      onMoveUp={() => moveCodeBlock(-1)}
+      onMoveDown={() => moveCodeBlock(1)}
+      onDragStart={onCodeDragStart}
+      onDelete={onDeleteCodeBlock}
     />
   </div>
 {/if}
@@ -585,28 +1069,61 @@
   onRemove={removeLink}
 />
 
+<CodeBlockDialog
+  open={showCodeDialog}
+  initialText={codeDialogInitialText}
+  onClose={closeCodeBlockDialog}
+  onInsert={insertCodeBlock}
+/>
+
+{#if contextMenu}
+  <EditorContextMenu
+    x={contextMenu.x}
+    y={contextMenu.y}
+    onCopy={onContextCopy}
+    onCut={onContextCut}
+    onClearFormat={onContextClearFormat}
+    onClose={() => (contextMenu = null)}
+  />
+{/if}
+
 <style>
   /* Just enough: inherit the project typography and compact the library inside
      the modal. The library tokens are mapped to the app palette so the editor
      follows light/dark mode and every configured theme. */
+  .editor-host :global(.pm-editor)::selection,
+  .editor-host :global(.pm-editor *:not(pre):not(pre *))::selection {
+    background: #111827;
+    color: #ffffff;
+  }
+  .editor-host :global(.pm-editor pre)::selection,
+  .editor-host :global(.pm-editor pre *)::selection {
+    background: #f9fafb;
+    color: #111827;
+  }
+  .rich-editor textarea::selection {
+    background: #111827;
+    color: #ffffff;
+  }
+
   .editor-host :global(.pm-editor) {
     min-height: 6rem;
     padding: 0;
     font-family: inherit;
     font-size: 0.875rem;
     line-height: 1.25rem;
-    color: var(--text);
+    color: #111827;
     background: transparent;
     white-space: pre-wrap;
-    --tr-bg: var(--bg-surface);
-    --tr-surface: var(--bg-subtle);
-    --tr-border: var(--border);
-    --tr-text: var(--text);
-    --tr-muted: var(--text-muted);
-    --tr-primary: var(--accent);
-    --tr-code-bg: var(--accent-soft);
-    --tr-code-inverse-bg: var(--bg-app);
-    --tr-code-inverse-text: var(--text);
+    --tr-bg: #f3f4f6;
+    --tr-surface: #f3f4f6;
+    --tr-border: #d1d5db;
+    --tr-text: #111827;
+    --tr-muted: #6b7280;
+    --tr-primary: #1d4ed8;
+    --tr-code-bg: #e5e7eb;
+    --tr-code-inverse-bg: #111827;
+    --tr-code-inverse-text: #f9fafb;
     --tr-focus-ring: color-mix(in srgb, var(--accent) 18%, transparent);
     --tr-radius: var(--radius-md);
     --tr-radius-sm: var(--radius-sm);
@@ -614,17 +1131,33 @@
     --tr-mono: var(--font-mono);
   }
 
+  /* Node boundary inspection: outline (not border/margin/padding) so
+     showing it never changes the document layout or spacing. */
+  .rich-editor.show-node-outlines
+    .editor-host
+    :global(.pm-editor [data-pm-node]:not([data-pm-node='hard_break']):not(.tr-image-selected)) {
+    outline: 1.5px dashed rgba(37, 99, 235, 0.7);
+    outline-offset: -1px;
+    border-radius: 2px;
+  }
+
   .editor-host :global(.pm-editor blockquote) {
-    color: var(--text-secondary);
-    background: var(--bg-subtle);
+    color: #374151;
+    background: #f3f4f6;
     border-left-color: var(--accent);
   }
   .editor-host :global(.pm-editor code) {
-    color: var(--text);
-    background: var(--accent-soft);
+    color: #111827;
+    background: #e5e7eb;
   }
   .editor-host :global(.pm-editor pre) {
-    border: 1px solid var(--border);
+    border: 1px solid #d1d5db;
+  }
+  .editor-host :global(.pm-editor > .tr-block-drop-before) {
+    box-shadow: 0 -3px 0 0 var(--accent);
+  }
+  .editor-host :global(.pm-editor > .tr-block-drop-after) {
+    box-shadow: 0 3px 0 0 var(--accent);
   }
   .editor-host :global(.pm-editor pre code) {
     padding: 0;
@@ -633,7 +1166,7 @@
   }
   .editor-host :global(.pm-editor .pm-empty),
   .editor-host :global(.pm-editor [data-pm-hint]::before) {
-    color: var(--text-muted);
+    color: #6b7280;
   }
   .editor-host :global(.pm-editor:focus) {
     box-shadow: none;
@@ -662,41 +1195,29 @@
     vertical-align: middle;
   }
   .editor-host :global(.pm-editor a) {
-    color: var(--accent);
+    color: #1d4ed8;
     text-decoration: underline;
-    text-decoration-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    text-decoration-color: color-mix(in srgb, #1d4ed8 55%, transparent);
   }
   .editor-host :global(.pm-editor a:hover) {
-    color: var(--accent-hover);
-  }
-  .editor-host :global(.pm-editor .shj-syn-cmnt) {
-    color: var(--text-muted);
-  }
-  .editor-host :global(.pm-editor .shj-syn-err),
-  .editor-host :global(.pm-editor .shj-syn-var),
-  .editor-host :global(.pm-editor .shj-syn-deleted) {
-    color: var(--danger);
-  }
-  .editor-host :global(.pm-editor .shj-syn-kwd),
-  .editor-host :global(.pm-editor .shj-syn-type),
-  .editor-host :global(.pm-editor .shj-syn-oper),
-  .editor-host :global(.pm-editor .shj-syn-section) {
-    color: var(--accent);
-  }
-  .editor-host :global(.pm-editor .shj-syn-num),
-  .editor-host :global(.pm-editor .shj-syn-bool),
-  .editor-host :global(.pm-editor .shj-syn-class) {
-    color: var(--warning);
-  }
-  .editor-host :global(.pm-editor .shj-syn-str),
-  .editor-host :global(.pm-editor .shj-syn-func),
-  .editor-host :global(.pm-editor .shj-syn-insert) {
-    color: var(--success);
+    color: #1e40af;
   }
   .editor-host :global(.pm-editor ul),
   .editor-host :global(.pm-editor ol) {
     margin: 0.5em 0;
     padding-left: 1.5em;
+  }
+  .editor-host :global(.pm-editor li[data-indent='1']) {
+    margin-left: 1.5em;
+  }
+  .editor-host :global(.pm-editor li[data-indent='2']) {
+    margin-left: 3em;
+  }
+  .editor-host :global(.pm-editor li[data-indent='3']) {
+    margin-left: 4.5em;
+  }
+  .editor-host :global(.pm-editor li[data-indent='4']) {
+    margin-left: 6em;
   }
   .editor-host :global(.pm-editor ul) {
     list-style: disc;
@@ -710,10 +1231,22 @@
   }
   .editor-host :global(.pm-editor ul.pm-check-list li) {
     padding-left: 1.8em;
-    margin: 0.2em 0;
+    margin-top: 0.2em;
+    margin-bottom: 0.2em;
+  }
+  .editor-host :global(.pm-editor ul.pm-check-list li::before) {
+    box-sizing: border-box;
+    border: 2px solid #6b7280;
+    background: #ffffff;
   }
   .editor-host :global(.pm-editor ul.pm-check-list li[data-checked='true']) {
     opacity: 0.8;
+  }
+  .editor-host :global(.pm-editor ul.pm-check-list li[data-checked='true']::before) {
+    border-color: #1d4ed8;
+    background: #1d4ed8
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+      center / 0.75em no-repeat;
   }
 
   /* Document variant: word-processor typography. */
