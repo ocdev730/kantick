@@ -9,6 +9,101 @@
       content="KanTick combina un tablero Kanban visual, cronómetro integrado y métricas claras en una app de escritorio local, rápida y privada."
     />
     <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+    <link rel="canonical" href="https://ocdev730.github.io/kantick/" />
+    <meta name="theme-color" content="#0b0d12" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="KanTick" />
+    <meta property="og:title" content="KanTick — Tablero Kanban con seguimiento de tiempo" />
+    <meta
+      property="og:description"
+      content="KanTick combina un tablero Kanban visual, cronómetro integrado y métricas claras en una app de escritorio local, rápida y privada."
+    />
+    <meta property="og:url" content="https://ocdev730.github.io/kantick/" />
+    <meta property="og:image" content="https://ocdev730.github.io/kantick/assets/board.webp" />
+    <meta property="og:image:width" content="1152" />
+    <meta property="og:image:height" content="720" />
+    <meta
+      property="og:image:alt"
+      content="Tablero Kanban de KanTick con columnas, tarjetas y tiempo registrado"
+    />
+    <meta property="og:locale" content="es_ES" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="KanTick — Tablero Kanban con seguimiento de tiempo" />
+    <meta
+      name="twitter:description"
+      content="KanTick combina un tablero Kanban visual, cronómetro integrado y métricas claras en una app de escritorio local, rápida y privada."
+    />
+    <meta name="twitter:image" content="https://ocdev730.github.io/kantick/assets/board.webp" />
+    <link rel="preload" as="image" href="assets/board.webp" fetchpriority="high" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "name": "KanTick",
+            "url": "https://ocdev730.github.io/kantick/",
+            "description": "KanTick combina un tablero Kanban visual, cronómetro integrado y métricas claras en una app de escritorio local, rápida y privada.",
+            "applicationCategory": "BusinessApplication",
+            "operatingSystem": "Windows, Linux",
+            "inLanguage": ["es", "en", "pt"],
+            "license": "https://opensource.org/licenses/MIT",
+            "image": "https://ocdev730.github.io/kantick/assets/board.webp",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            },
+            "featureList": [
+              "Tablero Kanban configurable",
+              "Cronómetro integrado por tarea",
+              "Tiempo manual y edición de entradas",
+              "Métricas por día, categoría y tarea",
+              "Vista Sin asignar con búsqueda y filtros",
+              "Temas y colores personalizables",
+              "Funciona sin conexión"
+            ]
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "¿Funciona sin conexión a internet?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Sí. KanTick es una aplicación de escritorio: las tareas, los tiempos, la configuración y los adjuntos se guardan localmente."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "¿Puedo tener dos cronómetros activos?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No: solo puede haber un cronómetro activo a la vez. Si iniciás el conteo en otra tarea, el tiempo de la anterior se guarda automáticamente y se avisa con una notificación."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "¿Puedo corregir tiempo ya cargado?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Sí. En la pestaña Tiempo de cada tarea podés agregar, editar o eliminar entradas; el total y las métricas se recalculan al instante. El historial muestra los cambios con segundos exactos."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "¿En qué idiomas está disponible?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "La aplicación está disponible en español, inglés y portugués, y podés cambiar el idioma al instante desde Configuración → Preferencias."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
     <style>
       :root {
         --ink: #0b0d12;
@@ -892,6 +987,7 @@
                   width="1152"
                   height="720"
                   loading="lazy"
+                  decoding="async"
                   alt="Tablero de KanTick con columnas Pendiente, En curso, Hecho y Revisión"
                   data-es-alt="Tablero de KanTick con columnas Pendiente, En curso, Hecho y Revisión"
                   data-en-alt="KanTick board with Pending, In progress, Done and Review columns"
@@ -940,6 +1036,7 @@
                   width="1152"
                   height="720"
                   loading="lazy"
+                  decoding="async"
                   alt="Pestaña Tiempo de una tarea con formulario y entradas diarias"
                   data-es-alt="Pestaña Tiempo de una tarea con formulario y entradas diarias"
                   data-en-alt="Task Time tab with add form and daily entries"
@@ -956,6 +1053,7 @@
                   width="1152"
                   height="720"
                   loading="lazy"
+                  decoding="async"
                   alt="Vista Sin asignar con tareas en espera, categorías y tiempo"
                   data-es-alt="Vista Sin asignar con tareas en espera, categorías y tiempo"
                   data-en-alt="Unassigned view with queued tasks, categories and tracked time"
@@ -1005,6 +1103,7 @@
                   width="1152"
                   height="720"
                   loading="lazy"
+                  decoding="async"
                   alt="Panel de métricas de KanTick con horas totales, gráficos y excesos"
                   data-es-alt="Panel de métricas de KanTick con horas totales, gráficos y excesos"
                   data-en-alt="KanTick metrics dashboard with total hours, charts and overage analysis"
@@ -1163,6 +1262,9 @@
     <footer class="site-footer">
       <div class="wrap footer-row">
         <span data-es="© 2026 KanTick · Gestor Kanban con seguimiento de tiempo" data-en="© 2026 KanTick · Kanban task manager with time tracking">© 2026 KanTick · Gestor Kanban con seguimiento de tiempo</span>
+        <div class="footer-links">
+          <a href="https://github.com/ocdev730/kantick">GitHub</a>
+        </div>
       </div>
     </footer>
 

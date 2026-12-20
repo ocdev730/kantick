@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://ocdev730.github.io/kantick/sitemap.xml
