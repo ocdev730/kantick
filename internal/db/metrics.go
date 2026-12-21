@@ -110,18 +110,19 @@ func (d *DB) GetTaskStats(dateFrom, dateTo string, includeBacklog bool) (models.
 	}
 	resp.Total = totalSeconds / 3600.0
 
+	// Include every local calendar day in the selected range, even days with
+	// no registered time, so the chart reflects the whole filter period.
+	for cursor := from; !cursor.After(to); cursor = cursor.AddDate(0, 0, 1) {
+		day := cursor.Format(dateLayout)
+		resp.DailyBreakdown = append(resp.DailyBreakdown,
+			models.DayHour{Date: day, Hours: dailySeconds[day] / 3600.0})
+	}
+
 	dayKeys := make([]string, 0, len(dailySeconds))
 	for day := range dailySeconds {
 		dayKeys = append(dayKeys, day)
 	}
 	slices.Sort(dayKeys)
-	for _, day := range dayKeys {
-		if dailySeconds[day] <= 0 {
-			continue
-		}
-		resp.DailyBreakdown = append(resp.DailyBreakdown,
-			models.DayHour{Date: day, Hours: dailySeconds[day] / 3600.0})
-	}
 
 	for _, agg := range categories {
 		resp.CategoryDist = append(resp.CategoryDist,

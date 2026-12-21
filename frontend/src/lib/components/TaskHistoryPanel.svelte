@@ -30,6 +30,8 @@
       case 'total_seconds':
       case 'total_minutes':
         return t('task.duration');
+      case 'time_entry':
+        return t('task.timeEntry');
       case 'position':
         return t('task.position');
       default:
@@ -46,6 +48,28 @@
       }
     }
     return value;
+  }
+
+  function formatTimeEntryValue(value: string | undefined): string {
+    if (!value) return t('task.emptyValue');
+    try {
+      const parsed = JSON.parse(value) as {
+        seconds?: number;
+        work_date?: string;
+        source?: string;
+      };
+      const parts: string[] = [];
+      if (typeof parsed.seconds === 'number') parts.push(formatClock(parsed.seconds));
+      if (parsed.work_date) parts.push(parsed.work_date);
+      if (parsed.source) {
+        parts.push(
+          parsed.source === 'timer' ? t('task.timeSourceTimer') : t('task.timeSourceManual'),
+        );
+      }
+      return parts.length > 0 ? parts.join(' · ') : value;
+    } catch {
+      return value;
+    }
   }
 
   function changeTypeLabel(type: string): string {
@@ -65,6 +89,10 @@
         return t('task.change.restore');
       case 'duplicate':
         return t('task.change.duplicate');
+      case 'time_update':
+        return t('task.change.timeUpdate');
+      case 'time_delete':
+        return t('task.change.timeDelete');
       default:
         return type;
     }
@@ -99,6 +127,19 @@
             {#if entry.field === 'description'}
               <p class="mt-1.5 text-xs" style="color: var(--text-secondary)">
                 {t('task.historyDescription')}
+              </p>
+            {:else if entry.field === 'time_entry'}
+              <p class="mt-1.5 text-xs" style="color: var(--text-secondary)">
+                {#if entry.change_type === 'time_delete'}
+                  {t('task.historyTimeDeleted', {
+                    time: formatTimeEntryValue(entry.old_value),
+                  })}
+                {:else}
+                  {t('task.historyTimeUpdated', {
+                    from: formatTimeEntryValue(entry.old_value),
+                    to: formatTimeEntryValue(entry.new_value),
+                  })}
+                {/if}
               </p>
             {:else}
               <p class="mt-1.5 text-xs" style="color: var(--text-secondary)">

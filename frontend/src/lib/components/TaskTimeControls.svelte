@@ -15,7 +15,11 @@
     addManualTime,
     commitPendingTimer,
     elapsedSecondsFor,
+    isTimerActive,
+    isTimerPaused,
     isTimerRunning,
+    pauseTimer,
+    resumeTimer,
     startTimer,
     stopTimerForConfirmation,
     type PendingTimer,
@@ -43,16 +47,21 @@
   let customSeconds = $state(0);
   let customDate = $state(todayISO());
   let pendingTimer = $state<PendingTimer | null>(null);
+  let busy = $state(false);
   let addButton = $state<HTMLButtonElement | null>(null);
   let menuEl = $state<HTMLDivElement | null>(null);
 
+  const timerActive = $derived(isTimerActive(taskId));
   const running = $derived(isTimerRunning(taskId));
+  const paused = $derived(isTimerPaused(taskId));
   const elapsed = $derived(elapsedSecondsFor(taskId));
-  const display = $derived(
-    alwaysClock || running
-      ? formatClock(baseSeconds + elapsed)
-      : formatDuration(baseSeconds, durationFormat),
-  );
+  // Active sessions always start at 00:00:00; the task total is only shown
+  // once the timer is stopped.
+  const display = $derived.by(() => {
+    if (timerActive) return formatClock(elapsed);
+    if (alwaysClock) return formatClock(baseSeconds);
+    return formatDuration(baseSeconds, durationFormat);
+  });
 
   const QUICK_OPTIONS = [
     { seconds: 900, key: 'timer.quick15' as const },
@@ -75,18 +84,47 @@
     }
   }
 
-  function toggleTimer(): void {
+  async function togglePlayPause(): Promise<void> {
+    if (busy) return;
     if (running) {
-      pendingTimer = stopTimerForConfirmation();
+      pauseTimer(taskId);
       return;
     }
-    void startTimer(taskId, title).then(() => onChanged?.());
+    if (paused) {
+      resumeTimer(taskId);
+      return;
+    }
+    busy = true;
+    try {
+      await startTimer(taskId, title);
+      onChanged?.();
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function stopTimer(): Promise<void> {
+    if (busy) return;
+    busy = true;
+    try {
+      pendingTimer = await stopTimerForConfirmation();
+    } finally {
+      busy = false;
+    }
   }
 
   async function confirmPending(): Promise<void> {
     const pending = pendingTimer;
-    pendingTimer = null;
-    if (pending && (await commitPendingTimer(pending))) onChanged?.();
+    if (!pending || busy) return;
+    busy = true;
+    try {
+      if (await commitPendingTimer(pending)) {
+        pendingTimer = null;
+        onChanged?.();
+      }
+    } finally {
+      busy = false;
+    }
   }
 
   function cancelPending(): void {
@@ -104,19 +142,34 @@
 >
   <span
     class="timer-clock text-xs font-medium tabular-nums"
-    style="color: {running ? 'var(--accent)' : 'var(--text-secondary)'}"
+    style="color: {running
+      ? 'var(--accent)'
+      : timerActive
+        ? 'var(--text)'
+        : 'var(--text-secondary)'}"
     aria-live="off"
   >
     {display}
   </span>
   <IconButton
     icon={running ? 'pause' : 'play'}
-    label={running ? t('timer.stop') : t('timer.start')}
-    title={running ? t('timer.stop') : t('timer.start')}
+    label={running ? t('timer.pause') : paused ? t('timer.resume') : t('timer.start')}
+    title={running ? t('timer.pause') : paused ? t('timer.resume') : t('timer.start')}
     active={running}
+    disabled={busy}
     small
-    onclick={toggleTimer}
+    onclick={() => void togglePlayPause()}
   />
+  {#if timerActive}
+    <IconButton
+      icon="stop"
+      label={t('timer.stop')}
+      title={t('timer.stop')}
+      disabled={busy}
+      small
+      onclick={() => void stopTimer()}
+    />
+  {/if}
   {#if showQuickAdd}
     <button
       bind:this={addButton}
@@ -191,7 +244,9 @@
   <ConfirmDialog
     open={pendingTimer !== null}
     title={t('timer.confirmTitle')}
-    message={t('timer.confirmMessage', { time: formatClock(pendingTimer?.elapsed ?? 0) })}
+    message={t('timer.confirmMessage', {
+      time: formatClock(pendingTimer?.preview.totalSeconds ?? 0),
+    })}
     confirmText={t('timer.confirmTitle')}
     cancelText={t('common.cancel')}
     onConfirm={() => void confirmPending()}

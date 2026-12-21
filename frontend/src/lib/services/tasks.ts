@@ -10,6 +10,23 @@ export interface TaskListPage {
   total: number;
 }
 
+export interface TimerSegmentRange {
+  startedAt: number;
+  endedAt: number;
+}
+
+export interface TimerDayPreview {
+  workDate: string;
+  activeMs: number;
+  seconds: number;
+}
+
+export interface TimerSessionPreview {
+  totalMs: number;
+  totalSeconds: number;
+  days: TimerDayPreview[];
+}
+
 /**
  * @param filter - Filter/pagination.
  * @returns Board tasks and total.
@@ -61,19 +78,49 @@ export async function addTaskTime(
   return App.AddTaskTime(taskId, seconds, workDate, source);
 }
 
+function toTimerSegmentModels(segments: TimerSegmentRange[]): models.TimerSegment[] {
+  return segments.map(
+    (segment) =>
+      new models.TimerSegment({
+        started_at_ms: segment.startedAt,
+        ended_at_ms: segment.endedAt,
+      }),
+  );
+}
+
 /**
- * Records a completed timer session, split per local calendar day by the backend.
+ * Calculates a timer session split per local calendar day without saving it.
  * @param taskId - Task id.
- * @param startedAt - ISO timestamp when the timer started.
- * @param endedAt - ISO timestamp when the timer stopped.
+ * @param segments - Active intervals in Unix milliseconds (pauses excluded).
+ * @returns Total and per-day breakdown.
+ */
+export async function previewTimerSession(
+  taskId: number,
+  segments: TimerSegmentRange[],
+): Promise<TimerSessionPreview> {
+  const result = await App.PreviewTimerSession(taskId, toTimerSegmentModels(segments));
+  return {
+    totalMs: result?.total_ms ?? 0,
+    totalSeconds: result?.total_seconds ?? 0,
+    days: (result?.days ?? []).map((day) => ({
+      workDate: day.work_date,
+      activeMs: day.active_ms,
+      seconds: day.seconds,
+    })),
+  };
+}
+
+/**
+ * Saves the active intervals of a completed timer session, split per local day.
+ * @param taskId - Task id.
+ * @param segments - Active intervals in Unix milliseconds (pauses excluded).
  * @returns Created entries.
  */
-export async function addTimerSession(
+export async function saveTimerSession(
   taskId: number,
-  startedAt: string,
-  endedAt: string,
+  segments: TimerSegmentRange[],
 ): Promise<models.TimeEntry[]> {
-  return (await App.AddTimerSession(taskId, startedAt, endedAt)) ?? [];
+  return (await App.SaveTimerSession(taskId, toTimerSegmentModels(segments))) ?? [];
 }
 
 /** Edits an existing time entry's seconds and work date. */

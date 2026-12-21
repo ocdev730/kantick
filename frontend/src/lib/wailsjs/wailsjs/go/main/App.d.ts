@@ -56,9 +56,13 @@ export function MoveTask(arg1:number,arg2:any,arg3:number):Promise<void>;
 
 export function ParseDuration(arg1:string):Promise<number>;
 
+export function PreviewTimerSession(arg1:number,arg2:Array<models.TimerSegment>):Promise<models.TimerSessionPreview>;
+
 export function ReorderColumns(arg1:Array<number>):Promise<void>;
 
 export function SaveAttachment(arg1:string):Promise<string>;
+
+export function SaveTimerSession(arg1:number,arg2:Array<models.TimerSegment>):Promise<Array<models.TimeEntry>>;
 
 export function UnarchiveTask(arg1:number):Promise<void>;
 

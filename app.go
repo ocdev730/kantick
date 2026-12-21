@@ -281,6 +281,24 @@ func (a *App) AddTaskTime(taskID int64, seconds int, workDate, source string) (m
 	return svc.AddTaskTime(taskID, seconds, workDate, source)
 }
 
+// PreviewTimerSession calculates a timer session split by local calendar day without saving it.
+func (a *App) PreviewTimerSession(taskID int64, segments []models.TimerSegment) (models.TimerSessionPreview, error) {
+	svc, err := a.backend()
+	if err != nil {
+		return models.TimerSessionPreview{}, err
+	}
+	return svc.PreviewTimerSession(taskID, segments)
+}
+
+// SaveTimerSession records the active segments of a completed timer session.
+func (a *App) SaveTimerSession(taskID int64, segments []models.TimerSegment) ([]models.TimeEntry, error) {
+	svc, err := a.backend()
+	if err != nil {
+		return nil, err
+	}
+	return svc.SaveTimerSession(taskID, segments)
+}
+
 // AddTimerSession records a completed timer run, split by local calendar day.
 func (a *App) AddTimerSession(taskID int64, startedAt, endedAt string) ([]models.TimeEntry, error) {
 	svc, err := a.backend()

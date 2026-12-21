@@ -16,7 +16,8 @@ vi.mock('../lib/wailsjs/wailsjs/go/main/App', () => ({
   MoveTask: vi.fn(),
   SaveAttachment: vi.fn(),
   AddTaskTime: vi.fn(),
-  AddTimerSession: vi.fn(),
+  PreviewTimerSession: vi.fn(),
+  SaveTimerSession: vi.fn(),
   GetTaskTimeEntries: vi.fn(),
   UpdateTaskTime: vi.fn(),
   DeleteTaskTime: vi.fn(),
@@ -109,7 +110,10 @@ describe('Tablero', () => {
     mocked.AddTaskTime.mockReset().mockResolvedValue(
       new models.TimeEntry({ id: 1, task_id: 1, seconds: 900 }),
     );
-    mocked.AddTimerSession.mockReset().mockResolvedValue([]);
+    mocked.PreviewTimerSession.mockReset().mockResolvedValue(
+      new models.TimerSessionPreview({ total_ms: 0, total_seconds: 0, days: [] }),
+    );
+    mocked.SaveTimerSession.mockReset().mockResolvedValue([]);
     mocked.UpdateTaskTime.mockReset().mockResolvedValue(undefined);
     mocked.DeleteTaskTime.mockReset().mockResolvedValue(undefined);
     resetTimerState();
@@ -248,7 +252,7 @@ describe('Tablero', () => {
 
     await fireEvent.click(screen.getByLabelText('Abrir tarea Tarea 1'));
     expect(await screen.findByRole('dialog')).toBeTruthy();
-    await fireEvent.click(screen.getByLabelText('Ver historial'));
+    await fireEvent.click(screen.getByRole('button', { name: 'Historial' }));
     await waitFor(() => expect(mocked.GetTaskChanges).toHaveBeenCalledWith(1, 50, 0));
   });
 

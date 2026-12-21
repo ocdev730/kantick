@@ -157,16 +157,27 @@
     try {
       if (selectedTask) {
         await App.UpdateTask(selectedTask.id, data);
+        selectedTask = new models.BoardTask({
+          ...selectedTask,
+          title: data.title,
+          description: data.description,
+          column_id: data.column_id,
+          category_id: data.category_id,
+          start_date: data.start_date,
+          end_date: data.end_date,
+          in_backlog: data.in_backlog,
+          archived: data.archived,
+          position: data.position ?? selectedTask.position,
+        });
         toastSuccess(t('toast.taskUpdated'));
       } else {
         await App.CreateTask(data);
         toastSuccess(t('toast.taskCreated'));
       }
-      showTaskModal = false;
-      showNewTaskModal = false;
       await loadTasks();
     } catch (e) {
       toastError(t('toast.saveTaskError', { message: errorMessage(e) }));
+      throw e;
     }
   }
 

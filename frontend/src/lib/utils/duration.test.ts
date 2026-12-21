@@ -109,6 +109,16 @@ describe('parseDurationInput', () => {
   it('parses "1:30" to 5400 seconds', () => {
     expect(parseDurationInput('1:30')).toBe(5400);
   });
+
+  it('parses seconds formats', () => {
+    expect(parseDurationInput('45s')).toBe(45);
+    expect(parseDurationInput('90s')).toBe(90);
+    expect(parseDurationInput('1m 30s')).toBe(90);
+    expect(parseDurationInput('2h 30m 15s')).toBe(9015);
+    expect(parseDurationInput('1:30:45')).toBe(5445);
+    expect(parseDurationInput('00:01:30')).toBe(90);
+    expect(parseDurationInput('0s')).toBe(0);
+  });
 });
 
 describe('dailyAverage', () => {

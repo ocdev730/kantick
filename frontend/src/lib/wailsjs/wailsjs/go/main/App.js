@@ -110,12 +110,20 @@ export function ParseDuration(arg1) {
   return window['go']['main']['App']['ParseDuration'](arg1);
 }
 
+export function PreviewTimerSession(arg1, arg2) {
+  return window['go']['main']['App']['PreviewTimerSession'](arg1, arg2);
+}
+
 export function ReorderColumns(arg1) {
   return window['go']['main']['App']['ReorderColumns'](arg1);
 }
 
 export function SaveAttachment(arg1) {
   return window['go']['main']['App']['SaveAttachment'](arg1);
+}
+
+export function SaveTimerSession(arg1, arg2) {
+  return window['go']['main']['App']['SaveTimerSession'](arg1, arg2);
 }
 
 export function UnarchiveTask(arg1) {

@@ -197,6 +197,44 @@ func TestUpdateTask(t *testing.T) {
 	}
 }
 
+func TestDescriptionAuditDoesNotStoreHTML(t *testing.T) {
+	d := setupTestDBWithData(t)
+	task := models.Task{
+		Title:       "HTML audit",
+		Description: "<p>old <strong>html</strong></p>",
+		ColumnID:    int64Ptr(1),
+		CategoryID:  1,
+		StartDate:   "2025-01-01",
+		EndDate:     "2025-01-02",
+	}
+	created, err := d.CreateTask(task)
+	if err != nil {
+		t.Fatalf("CreateTask: %v", err)
+	}
+	task.ID = created.ID
+	task.Description = "<p>new <em>html</em></p>"
+	if err := d.UpdateTask(task.ID, task); err != nil {
+		t.Fatalf("UpdateTask: %v", err)
+	}
+
+	changes, err := d.GetTaskChanges(task.ID, 10, 0)
+	if err != nil {
+		t.Fatalf("GetTaskChanges: %v", err)
+	}
+	found := false
+	for _, change := range changes {
+		if change.ChangeType == "update" && change.Field == "description" {
+			found = true
+			if change.OldValue != "" || change.NewValue != "" {
+				t.Errorf("description audit stored values: old=%q new=%q", change.OldValue, change.NewValue)
+			}
+		}
+	}
+	if !found {
+		t.Error("expected a description update audit entry")
+	}
+}
+
 func TestDeleteTask(t *testing.T) {
 	d := setupTestDBWithData(t)
 
@@ -439,8 +477,13 @@ func TestGetTaskStats_FiltersBacklogAndUsesRealDays(t *testing.T) {
 	if boardStats.Total != 16.0 {
 		t.Errorf("board total = %f, want 16", boardStats.Total)
 	}
-	if len(boardStats.DailyBreakdown) != 2 || boardStats.DailyBreakdown[0].Hours != 8.0 {
-		t.Errorf("board daily = %+v, want two 8h days", boardStats.DailyBreakdown)
+	if len(boardStats.DailyBreakdown) != 10 || boardStats.DailyBreakdown[0].Hours != 8.0 || boardStats.DailyBreakdown[1].Hours != 8.0 {
+		t.Errorf("board daily = %+v, want 10 days with two 8h days", boardStats.DailyBreakdown)
+	}
+	for _, day := range boardStats.DailyBreakdown[2:] {
+		if day.Hours != 0 {
+			t.Errorf("empty board day %s = %f h, want 0", day.Date, day.Hours)
+		}
 	}
 	if len(boardStats.ExcessTasks) != 0 || len(boardStats.ExcessDays) != 0 {
 		t.Errorf("board should have no excess: tasks=%d days=%d", len(boardStats.ExcessTasks), len(boardStats.ExcessDays))
@@ -488,8 +531,12 @@ func TestGetTaskStats_ExcessUsesWorkedDays(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetTaskStats: %v", err)
 	}
-	if len(stats.DailyBreakdown) != 3 {
-		t.Fatalf("DailyBreakdown len = %d, want 3", len(stats.DailyBreakdown))
+	if len(stats.DailyBreakdown) != 10 {
+		t.Fatalf("DailyBreakdown len = %d, want 10", len(stats.DailyBreakdown))
+	}
+	if stats.DailyBreakdown[0].Hours != 16.0 || stats.DailyBreakdown[1].Hours != 12.0 ||
+		stats.DailyBreakdown[2].Hours != 12.0 || stats.DailyBreakdown[3].Hours != 0 {
+		t.Errorf("DailyBreakdown = %+v, want 16/12/12/0...", stats.DailyBreakdown[:4])
 	}
 	if len(stats.Top5) != 1 || stats.Top5[0].Hours != 40.0 {
 		t.Errorf("Top5 = %+v, want 40h", stats.Top5)

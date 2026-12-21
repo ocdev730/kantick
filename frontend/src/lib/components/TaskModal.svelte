@@ -7,6 +7,7 @@
   import { toastError } from '../stores/toasts.svelte.ts';
   import { errorMessage } from '../utils/errors';
   import Modal from '../ui/Modal.svelte';
+  import ConfirmDialog from './ConfirmDialog.svelte';
   import DocumentModal from './DocumentModal.svelte';
   import TaskModalHeader from './TaskModalHeader.svelte';
   import TaskEditPanel from './TaskEditPanel.svelte';
@@ -59,6 +60,8 @@
   let formEndDate = $state('');
   let formTotalSeconds = $state(0);
   let initialSnapshot = $state('');
+  let hasReadOnlyOrigin = $state(false);
+  let showDiscardConfirm = $state(false);
 
   function formSnapshot(): string {
     return JSON.stringify([
@@ -104,7 +107,8 @@
       untrack(() => {
         loadTaskFields();
         activeTab = 'edit';
-        readOnly = Boolean(task && initialReadOnly);
+        hasReadOnlyOrigin = Boolean(task && initialReadOnly);
+        readOnly = hasReadOnlyOrigin;
         documentMode = Boolean(task && (initialFullscreen || initialReadOnly));
         history = [];
         loadingHistory = false;
@@ -136,7 +140,7 @@
 
   function handleTabChange(tab: 'edit' | 'history' | 'time') {
     activeTab = tab;
-    if (tab === 'history' && task && history.length === 0) {
+    if (tab === 'history' && task) {
       void loadHistory();
     }
     if (tab === 'time' && task) {
@@ -181,11 +185,23 @@
     if (readOnly || !formTitle.trim() || dateError) return;
 
     const data = buildTaskData();
+    const returnToReadOnly = Boolean(task && (hasReadOnlyOrigin || documentMode));
+    showDiscardConfirm = false;
 
     saving = true;
     try {
       await onSave?.(data);
       initialSnapshot = formSnapshot();
+      if (returnToReadOnly) {
+        hasReadOnlyOrigin = true;
+        readOnly = true;
+        documentMode = true;
+        activeTab = 'edit';
+      } else {
+        onClose?.();
+      }
+    } catch {
+      // The parent surfaces the save error as a toast.
     } finally {
       saving = false;
     }
@@ -216,33 +232,40 @@
     initialSnapshot = formSnapshot();
   }
 
-  function cancelEdit() {
-    if (task && initialReadOnly) {
-      loadTaskFields();
-      // Time changes are persisted independently of the task form; keep the
-      // displayed total in sync with the entries loaded during this edit.
-      formTotalSeconds = timeEntries.reduce((sum, entry) => sum + entry.seconds, 0);
-      initialSnapshot = formSnapshot();
-      readOnly = true;
-      documentMode = true;
-      activeTab = 'edit';
+  function resetToReadOnly() {
+    loadTaskFields();
+    // Time changes are persisted independently of the task form; keep the
+    // displayed total in sync with the entries loaded during this edit.
+    formTotalSeconds = timeEntries.reduce((sum, entry) => sum + entry.seconds, 0);
+    initialSnapshot = formSnapshot();
+    readOnly = true;
+    documentMode = true;
+    activeTab = 'edit';
+  }
+
+  function discardChangesAndLeave() {
+    showDiscardConfirm = false;
+    if (task && hasReadOnlyOrigin) {
+      resetToReadOnly();
       return;
     }
     requestClose();
   }
 
+  function cancelEdit() {
+    if (dirty) {
+      showDiscardConfirm = true;
+      return;
+    }
+    discardChangesAndLeave();
+  }
+
   function handleModalEscape() {
-    // Read-only documents are already full-screen: Escape closes them.
     if (readOnly) {
       requestClose();
       return;
     }
-    // Editing: first Escape leaves full screen; the next one closes.
-    if (documentMode) {
-      documentMode = false;
-      return;
-    }
-    requestClose();
+    cancelEdit();
   }
 
   function handleWindowKeydown(e: KeyboardEvent) {
@@ -303,7 +326,6 @@
         taskId={task?.id ?? null}
         {timeEntries}
         {loadingTime}
-        {durationFormat}
         {documentMode}
         onChanged={handleTimeChanged}
       />
@@ -346,3 +368,14 @@
     {@render modalContent()}
   </Modal>
 {/if}
+
+<ConfirmDialog
+  open={showDiscardConfirm}
+  title={t('task.discardTitle')}
+  message={t('task.discardMessage')}
+  confirmText={t('task.discardConfirm')}
+  cancelText={t('task.keepEditing')}
+  danger={true}
+  onConfirm={discardChangesAndLeave}
+  onCancel={() => (showDiscardConfirm = false)}
+/>

@@ -172,7 +172,9 @@ func (d *DB) UpdateTask(id int64, task models.Task) error {
 			}
 		}
 		if old.Description != task.Description {
-			if err := log("update", "description", old.Description, task.Description); err != nil {
+			// Do not persist description HTML in the audit log: it is not shown
+			// in the history view and would grow the database with full copies.
+			if err := log("update", "description", "", ""); err != nil {
 				return err
 			}
 		}

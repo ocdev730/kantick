@@ -6,7 +6,8 @@ const getTaskTimeEntries = vi.fn();
 const addTaskTime = vi.fn();
 const updateTaskTime = vi.fn();
 const deleteTaskTime = vi.fn();
-const addTimerSession = vi.fn();
+const previewTimerSession = vi.fn();
+const saveTimerSession = vi.fn();
 
 vi.mock('../../lib/wailsjs/wailsjs/go/main/App', () => ({
   GetTaskChanges: (...args: unknown[]) => getTaskChanges(...args),
@@ -14,7 +15,8 @@ vi.mock('../../lib/wailsjs/wailsjs/go/main/App', () => ({
   AddTaskTime: (...args: unknown[]) => addTaskTime(...args),
   UpdateTaskTime: (...args: unknown[]) => updateTaskTime(...args),
   DeleteTaskTime: (...args: unknown[]) => deleteTaskTime(...args),
-  AddTimerSession: (...args: unknown[]) => addTimerSession(...args),
+  PreviewTimerSession: (...args: unknown[]) => previewTimerSession(...args),
+  SaveTimerSession: (...args: unknown[]) => saveTimerSession(...args),
   GetColumns: vi.fn().mockResolvedValue([]),
   GetCategories: vi.fn().mockResolvedValue([]),
   SaveAttachment: vi.fn().mockResolvedValue('/attachments/' + 'a'.repeat(64) + '.webp'),
@@ -22,7 +24,7 @@ vi.mock('../../lib/wailsjs/wailsjs/go/main/App', () => ({
 
 import TaskModal from './TaskModal.svelte';
 import { models } from '../../lib/wailsjs/wailsjs/go/models';
-import { resetTimerState } from '../stores/timer.svelte.ts';
+import { isTimerActive, isTimerRunning, resetTimerState } from '../stores/timer.svelte.ts';
 import { todayISO } from '../utils/dates';
 
 const task = new models.BoardTask({
@@ -55,7 +57,15 @@ describe('TaskModal', () => {
     addTaskTime.mockReset().mockResolvedValue(new models.TimeEntry({ id: 11 }));
     updateTaskTime.mockReset().mockResolvedValue(undefined);
     deleteTaskTime.mockReset().mockResolvedValue(undefined);
-    addTimerSession.mockReset().mockResolvedValue([]);
+    previewTimerSession.mockReset().mockImplementation(async (_taskId, segments) => {
+      const totalMs = segments.reduce(
+        (sum: number, segment: { started_at_ms: number; ended_at_ms: number }) =>
+          sum + Math.max(0, segment.ended_at_ms - segment.started_at_ms),
+        0,
+      );
+      return { total_ms: totalMs, total_seconds: Math.floor(totalMs / 1000), days: [] };
+    });
+    saveTimerSession.mockReset().mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -176,6 +186,47 @@ describe('TaskModal', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps one clear navigation for read-only and editing document views', async () => {
+    getTaskChanges.mockResolvedValue([]);
+    render(TaskModal, {
+      props: {
+        open: true,
+        task,
+        columns: [{ id: 1, name: 'Pendiente', color: '#000' }],
+        categories: [{ id: 1, name: 'Sin categoría', color: '#000', icon: '📋' }],
+        initialFullscreen: true,
+        initialReadOnly: true,
+      },
+    });
+
+    expect(screen.getByRole('heading', { name: 'Tarea' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Tarea' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Historial' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Tiempo' })).toBeTruthy();
+    expect(screen.queryByLabelText('Ver historial')).toBeNull();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Historial' }));
+    await waitFor(() => expect(getTaskChanges).toHaveBeenCalled());
+    expect(screen.getByRole('heading', { name: 'Tarea' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Tarea' })).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Tarea' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+    expect(screen.getByRole('heading', { name: 'Tarea' })).toBeTruthy();
+    expect(screen.getByText('Sin cambios')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Tarea' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Historial' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Tiempo' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Guardar' })).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Tiempo' }));
+    expect(screen.queryByRole('button', { name: 'Guardar' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Salir de pantalla completa' })).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Tarea' }));
+    expect(screen.getByRole('button', { name: 'Guardar' })).toBeTruthy();
+  });
+
   it('no cierra al hacer click en el fondo del modal en Nueva tarea', async () => {
     const onClose = vi.fn();
     render(TaskModal, {
@@ -206,6 +257,134 @@ describe('TaskModal', () => {
     const documentOverlay = document.querySelector('[role="presentation"]')!;
     await fireEvent.click(documentOverlay);
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('returns to read-only document after saving an edit and hiding the header close', async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const onClose = vi.fn();
+    render(TaskModal, {
+      props: {
+        open: true,
+        task,
+        columns: [{ id: 1, name: 'Pendiente', color: '#000' }],
+        categories: [{ id: 1, name: 'Sin categoría', color: '#000', icon: '📋' }],
+        initialFullscreen: true,
+        initialReadOnly: true,
+        onSave,
+        onClose,
+      },
+    });
+
+    expect(screen.getByText('Solo lectura')).toBeTruthy();
+    expect(screen.queryByLabelText('Cerrar')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Cerrar' })).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+    expect(screen.queryByLabelText('Cerrar')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cerrar' })).toBeNull();
+
+    const titleInput = screen.getByLabelText('Título') as HTMLInputElement;
+    await fireEvent.input(titleInput, { target: { value: 'Tarea editada' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByText('Solo lectura')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Guardar' })).toBeNull();
+    expect((screen.getByLabelText('Título') as HTMLInputElement).readOnly).toBe(true);
+    expect(screen.getByRole('button', { name: 'Cerrar' })).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Tiempo' }));
+    expect(screen.getByRole('button', { name: 'Cerrar' })).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('handles Escape while editing with and without changes', async () => {
+    const onClose = vi.fn();
+    render(TaskModal, {
+      props: {
+        open: true,
+        task,
+        columns: [{ id: 1, name: 'Pendiente', color: '#000' }],
+        categories: [{ id: 1, name: 'Sin categoría', color: '#000', icon: '📋' }],
+        initialFullscreen: true,
+        initialReadOnly: true,
+        onClose,
+      },
+    });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByText('Solo lectura')).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+    const titleInput = screen.getByLabelText('Título') as HTMLInputElement;
+    await fireEvent.input(titleInput, { target: { value: 'Tarea cambiada' } });
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    expect(await screen.findByText('Hay cambios sin guardar. ¿Descartarlos?')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Guardar' })).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Seguir editando' }));
+    await waitFor(() =>
+      expect(screen.queryByText('Hay cambios sin guardar. ¿Descartarlos?')).toBeNull(),
+    );
+    expect((screen.getByLabelText('Título') as HTMLInputElement).value).toBe('Tarea cambiada');
+
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Descartar' }));
+    expect(screen.getByText('Solo lectura')).toBeTruthy();
+    expect((screen.getByLabelText('Título') as HTMLInputElement).value).toBe('Tarea');
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('asks before discarding changes when closing a compact edit with Escape', async () => {
+    const onClose = vi.fn();
+    render(TaskModal, {
+      props: {
+        open: true,
+        task,
+        columns: [{ id: 1, name: 'Pendiente', color: '#000' }],
+        categories: [{ id: 1, name: 'Sin categoría', color: '#000', icon: '📋' }],
+        onClose,
+      },
+    });
+
+    const titleInput = screen.getByLabelText('Título') as HTMLInputElement;
+    await fireEvent.input(titleInput, { target: { value: 'Tarea cambiada' } });
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    expect(await screen.findByText('Hay cambios sin guardar. ¿Descartarlos?')).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Descartar' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it('does not offer full-screen mode for a new task', () => {
+    render(TaskModal, {
+      props: { open: true, task: null, columns: [], categories: [], onClose: vi.fn() },
+    });
+    expect(screen.queryByRole('button', { name: 'Pantalla completa' })).toBeNull();
+  });
+
+  it('closes the compact modal after saving', async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const onClose = vi.fn();
+    render(TaskModal, {
+      props: {
+        open: true,
+        task,
+        columns: [{ id: 1, name: 'Pendiente', color: '#000' }],
+        categories: [{ id: 1, name: 'Sin categoría', color: '#000', icon: '📋' }],
+        onSave,
+        onClose,
+      },
+    });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('shows the new task title without edit tabs', async () => {
@@ -263,6 +442,89 @@ describe('TaskModal', () => {
     await waitFor(() => expect(onSave).toHaveBeenCalled());
     expect(onSave.mock.calls[0][0].archived).toBe(true);
     expect(onSave.mock.calls[0][0].total_seconds).toBeUndefined();
+  });
+
+  it('reloads history every time the history tab is opened', async () => {
+    getTaskChanges
+      .mockResolvedValueOnce([
+        {
+          id: 1,
+          task_id: 1,
+          change_type: 'update',
+          field: 'title',
+          old_value: 'Viejo',
+          new_value: 'Tarea',
+          changed_at: '2026-12-16T17:20:30Z',
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: 2,
+          task_id: 1,
+          change_type: 'update',
+          field: 'title',
+          old_value: 'Tarea',
+          new_value: 'Renombrada',
+          changed_at: '2026-12-16T17:21:30Z',
+        },
+      ]);
+    render(TaskModal, {
+      props: {
+        open: true,
+        task,
+        columns: [{ id: 1, name: 'Pendiente', color: '#000' }],
+        categories: [{ id: 1, name: 'Sin categoría', color: '#000', icon: '📋' }],
+      },
+    });
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'Historial' }));
+    expect(await screen.findByText('Título: Viejo → Tarea')).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Tiempo' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Historial' }));
+    expect(await screen.findByText('Título: Tarea → Renombrada')).toBeTruthy();
+    expect(getTaskChanges).toHaveBeenCalledTimes(2);
+  });
+
+  it('renders time update and delete audit entries in the history tab', async () => {
+    getTaskChanges.mockResolvedValue([
+      {
+        id: 2,
+        task_id: 1,
+        change_type: 'time_delete',
+        field: 'time_entry',
+        old_value: '{"seconds":2700,"work_date":"2026-12-16","source":"manual"}',
+        new_value: '',
+        changed_at: '2026-12-16T17:21:30Z',
+      },
+      {
+        id: 1,
+        task_id: 1,
+        change_type: 'time_update',
+        field: 'time_entry',
+        old_value: '{"seconds":1800,"work_date":"2026-12-16","source":"timer"}',
+        new_value: '{"seconds":2700,"work_date":"2026-12-17","source":"timer"}',
+        changed_at: '2026-12-16T17:20:30Z',
+      },
+    ]);
+    render(TaskModal, {
+      props: {
+        open: true,
+        task,
+        columns: [{ id: 1, name: 'Pendiente', color: '#000' }],
+        categories: [{ id: 1, name: 'Sin categoría', color: '#000', icon: '📋' }],
+      },
+    });
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'Historial' }));
+    expect(await screen.findByText('Eliminación de tiempo')).toBeTruthy();
+    expect(screen.getByText('Tiempo eliminado: 00:45:00 · 2026-12-16 · Manual')).toBeTruthy();
+    expect(screen.getByText('Edición de tiempo')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Tiempo: 00:30:00 · 2026-12-16 · Cronómetro → 00:45:00 · 2026-12-17 · Cronómetro',
+      ),
+    ).toBeTruthy();
   });
 
   it('formats duration audit changes in the history tab', async () => {
@@ -323,7 +585,7 @@ describe('TaskModal', () => {
     expect(documentHost.className).not.toContain('max-h-[min(14rem,16vh)]');
     expect(documentHost.className).not.toContain('overflow-y-auto');
 
-    await fireEvent.keyDown(window, { key: 'Escape' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Salir de pantalla completa' }));
     await waitFor(() => expect(document.querySelector('[data-doc-toolbar]')).toBeNull());
     await waitFor(() =>
       expect(document.querySelector('.rich-toolbar')?.closest('.rich-editor')).not.toBeNull(),
@@ -336,7 +598,7 @@ describe('TaskModal', () => {
     expect(compactHost.className).toContain('overflow-y-auto');
   });
 
-  it('toggles full-screen document mode and Escape leaves it before closing', async () => {
+  it('toggles full-screen with the button and Escape exits instead of toggling layout', async () => {
     const onClose = vi.fn();
     render(TaskModal, {
       props: {
@@ -357,14 +619,14 @@ describe('TaskModal', () => {
     expect(screen.getByLabelText('Fecha inicio')).toBeTruthy();
     expect(screen.getByLabelText('Tiempo registrado')).toBeTruthy();
 
-    // First Escape exits full screen without closing the modal.
+    // Escape never minimizes the document: it exits the compact-origin edit.
     await fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.queryByText('Detalles')).toBeNull();
-    expect(onClose).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Detalles')).toBeTruthy();
 
-    // Second Escape closes the modal.
-    await fireEvent.keyDown(window, { key: 'Escape' });
-    expect(onClose).toHaveBeenCalled();
+    // The layout toggle remains exclusive to the full-screen button.
+    await fireEvent.click(screen.getByRole('button', { name: 'Salir de pantalla completa' }));
+    expect(screen.queryByText('Detalles')).toBeNull();
   });
 
   it('confirms the elapsed time and records a timer session', async () => {
@@ -382,18 +644,61 @@ describe('TaskModal', () => {
 
     await waitFor(() => expect(screen.getByText('02:00:00')).toBeTruthy());
     await fireEvent.click(screen.getByLabelText('Iniciar conteo'));
+    expect(await screen.findByText('00:00:00')).toBeTruthy();
     await vi.advanceTimersByTimeAsync(90_000);
+    expect(await screen.findByText('00:01:30')).toBeTruthy();
     await fireEvent.click(screen.getByLabelText('Detener conteo'));
 
     expect(await screen.findByText('¿Sumar 00:01:30 a la duración?')).toBeTruthy();
     await fireEvent.click(screen.getByRole('button', { name: 'Agregar tiempo' }));
 
-    await waitFor(() =>
-      expect(addTimerSession).toHaveBeenCalledWith(1, expect.any(String), expect.any(String)),
-    );
+    await waitFor(() => {
+      expect(saveTimerSession).toHaveBeenCalledTimes(1);
+      const [taskId, segments] = saveTimerSession.mock.calls[0];
+      expect(taskId).toBe(1);
+      expect(segments).toHaveLength(1);
+      expect(Math.floor((segments[0].ended_at_ms - segments[0].started_at_ms) / 1000)).toBe(90);
+    });
   });
 
-  it('keeps the global timer running when the modal closes', async () => {
+  it('pauses, resumes, and discards the session when cancelled', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(TaskModal, {
+      props: {
+        open: true,
+        task,
+        columns: [{ id: 1, name: 'Pendiente', color: '#000' }],
+        categories: [{ id: 1, name: 'Sin categoría', color: '#000', icon: '📋' }],
+        initialFullscreen: true,
+        initialReadOnly: true,
+      },
+    });
+
+    await waitFor(() => expect(screen.getByText('02:00:00')).toBeTruthy());
+    await fireEvent.click(screen.getByLabelText('Iniciar conteo'));
+    expect(await screen.findByText('00:00:00')).toBeTruthy();
+    await vi.advanceTimersByTimeAsync(30_000);
+    await fireEvent.click(screen.getByLabelText('Pausar conteo'));
+    await waitFor(() => expect(screen.getByText('00:00:30')).toBeTruthy());
+    expect(screen.getByLabelText('Reanudar conteo')).toBeTruthy();
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(screen.getByText('00:00:30')).toBeTruthy();
+
+    await fireEvent.click(screen.getByLabelText('Reanudar conteo'));
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(await screen.findByText('00:00:45')).toBeTruthy();
+
+    await fireEvent.click(screen.getByLabelText('Detener conteo'));
+    expect(await screen.findByText('¿Sumar 00:00:45 a la duración?')).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    await waitFor(() => expect(screen.queryByText('¿Sumar 00:00:45 a la duración?')).toBeNull());
+    expect(saveTimerSession).not.toHaveBeenCalled();
+    expect(await screen.findByText('02:00:00')).toBeTruthy();
+    expect(screen.getByLabelText('Iniciar conteo')).toBeTruthy();
+  });
+
+  it('leaves the global timer unchanged when the modal closes', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const onClose = vi.fn();
     render(TaskModal, {
@@ -413,7 +718,11 @@ describe('TaskModal', () => {
     await fireEvent.keyDown(window, { key: 'Escape' });
 
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(addTimerSession).not.toHaveBeenCalled();
+    expect(previewTimerSession).not.toHaveBeenCalled();
+    expect(saveTimerSession).not.toHaveBeenCalled();
+    expect(isTimerActive(1)).toBe(true);
+    expect(isTimerRunning(1)).toBe(true);
+    expect(screen.queryByText(/¿Sumar/)).toBeNull();
   });
 
   it('shows time entries in the Tiempo tab and allows adding time', async () => {
@@ -427,7 +736,7 @@ describe('TaskModal', () => {
     });
 
     await fireEvent.click(await screen.findByRole('button', { name: 'Tiempo' }));
-    expect(await screen.findByText('2h')).toBeTruthy();
+    expect(await screen.findByText('02:00:00')).toBeTruthy();
     expect(screen.getByText(/Manual/)).toBeTruthy();
 
     expect(screen.getByText(/Formatos válidos/)).toBeTruthy();
@@ -449,7 +758,7 @@ describe('TaskModal', () => {
     });
 
     await fireEvent.click(await screen.findByRole('button', { name: 'Tiempo' }));
-    await screen.findByText('2h');
+    await screen.findByText('02:00:00');
     await fireEvent.click(screen.getByLabelText('Editar'));
     expect(screen.getByText(/Formatos válidos/)).toBeTruthy();
     const durationInput = screen.getByLabelText('Tiempo');
@@ -458,8 +767,36 @@ describe('TaskModal', () => {
     await waitFor(() => expect(updateTaskTime).toHaveBeenCalledWith(10, 5400, '2026-12-16'));
 
     await fireEvent.click(screen.getByLabelText('Eliminar'));
-    const deleteButtons = screen.getAllByRole('button', { name: 'Eliminar' });
-    await fireEvent.click(deleteButtons[deleteButtons.length - 1]);
     await waitFor(() => expect(deleteTaskTime).toHaveBeenCalledWith(10));
+  });
+
+  it('edits a time entry with seconds from the Tiempo tab', async () => {
+    getTaskTimeEntries.mockResolvedValue([
+      new models.TimeEntry({
+        id: 10,
+        task_id: 1,
+        seconds: 90,
+        work_date: '2026-12-16',
+        recorded_at: '2026-12-16T10:00:00Z',
+        source: 'manual',
+      }),
+    ]);
+    render(TaskModal, {
+      props: {
+        open: true,
+        task,
+        columns: [{ id: 1, name: 'Pendiente', color: '#000' }],
+        categories: [{ id: 1, name: 'Sin categoría', color: '#000', icon: '📋' }],
+      },
+    });
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'Tiempo' }));
+    expect(await screen.findByText('00:01:30')).toBeTruthy();
+    await fireEvent.click(screen.getByLabelText('Editar'));
+    const durationInput = screen.getByLabelText('Tiempo') as HTMLInputElement;
+    expect(durationInput.value).toBe('1m 30s');
+    await fireEvent.input(durationInput, { target: { value: '1m 45s' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(updateTaskTime).toHaveBeenCalledWith(10, 105, '2026-12-16'));
   });
 });

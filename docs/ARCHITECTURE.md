@@ -76,11 +76,14 @@ third_party/
   the metadata; cancelling goes back to read-only and `Escape` closes straight away. Creating from the
   header opens the normal editable modal; tabs (Editar/Historial/Tiempo) only appear for existing tasks.
   The **Tiempo** tab lists entries and allows adding, editing and deleting them; duration is read-only.
-- **Time tracking**: `stores/timer.svelte.ts` owns a single in-memory global timer (elapsed tick).
-  `TaskTimeControls` on cards and in the document header shows duration/clock, play/stop and the quick
-  add menu (`15m`, `30m`, `1h`, custom duration/date). Starting another task auto-saves the previous one
-  with a toast; stopping manually asks for confirmation before saving. A running timer is lost on app
-  close; sessions crossing local midnight are split into one entry per day by the backend.
+- **Time tracking**: `stores/timer.svelte.ts` owns a single in-memory global timer built from active
+  segments in Unix milliseconds (pauses excluded). `TaskTimeControls` on cards and in the document
+  header shows duration/clock, play/pause, stop and the quick add menu (`15m`, `30m`, `1h`, custom
+  duration/date). The Stop button clears the active timer and asks the backend to preview the active
+  seconds (`PreviewTimerSession`, split per local day, pauses excluded); confirming persists them via
+  `SaveTimerSession`, cancelling discards them. Starting another task auto-saves the previous active
+  segments directly with a toast; closing the task modal leaves the global timer unchanged. A running
+  timer is lost on app close.
 - **Metrics**: `GetMetrics(from, to, includeBacklog)` aggregates `task_time_entries` by `work_date`,
   excluding archived tasks and the backlog by default (UI has an "Include backlog" toggle). Daily
   averages and excess warnings use the days that actually have registered time, not scheduled days.

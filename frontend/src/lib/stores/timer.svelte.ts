@@ -1,5 +1,11 @@
 import { t } from '../i18n/index.svelte.ts';
-import { addTaskTime, addTimerSession } from '../services/tasks';
+import {
+  addTaskTime,
+  previewTimerSession,
+  saveTimerSession,
+  type TimerSegmentRange,
+  type TimerSessionPreview,
+} from '../services/tasks';
 import { formatClock } from '../utils/duration';
 import { errorMessage } from '../utils/errors';
 import { toastError, toastSuccess } from './toasts.svelte.ts';
@@ -7,15 +13,15 @@ import { toastError, toastSuccess } from './toasts.svelte.ts';
 export interface PendingTimer {
   taskId: number;
   taskTitle: string;
-  startedAt: number;
-  endedAt: number;
-  elapsed: number;
+  segments: TimerSegmentRange[];
+  preview: TimerSessionPreview;
 }
 
-interface ActiveTimer {
+export interface ActiveTimer {
   taskId: number;
   taskTitle: string;
-  startedAt: number;
+  segments: TimerSegmentRange[];
+  segmentStartedAt: number | null;
 }
 
 const state = $state<{ active: ActiveTimer | null; now: number; revision: number }>({
@@ -39,7 +45,27 @@ function stopTicker(): void {
   ticker = null;
 }
 
-/** Snapshot of the currently running timer (or null). */
+function segmentsMs(segments: TimerSegmentRange[]): number {
+  return segments.reduce(
+    (sum, segment) => sum + Math.max(0, segment.endedAt - segment.startedAt),
+    0,
+  );
+}
+
+function activeElapsedMs(active: ActiveTimer, now: number): number {
+  const openMs = active.segmentStartedAt !== null ? Math.max(0, now - active.segmentStartedAt) : 0;
+  return segmentsMs(active.segments) + openMs;
+}
+
+function closeActiveSegments(active: ActiveTimer, endedAt: number): TimerSegmentRange[] {
+  const segments = active.segments.map((segment) => ({ ...segment }));
+  if (active.segmentStartedAt !== null && endedAt > active.segmentStartedAt) {
+    segments.push({ startedAt: active.segmentStartedAt, endedAt });
+  }
+  return segments;
+}
+
+/** Snapshot of the currently active timer (or null). */
 export function getActiveTimer(): ActiveTimer | null {
   return state.active;
 }
@@ -49,86 +75,134 @@ export function getTimerRevision(): number {
   return state.revision;
 }
 
-/** True when the given task owns the global timer. */
-export function isTimerRunning(taskId: number): boolean {
+/** True when the given task owns the global timer (running or paused). */
+export function isTimerActive(taskId: number): boolean {
   return state.active?.taskId === taskId;
+}
+
+/** True when the given task's timer is actively counting (not paused). */
+export function isTimerRunning(taskId: number): boolean {
+  return state.active?.taskId === taskId && state.active.segmentStartedAt !== null;
+}
+
+/** True when the given task's timer is active but paused. */
+export function isTimerPaused(taskId: number): boolean {
+  return state.active?.taskId === taskId && state.active.segmentStartedAt === null;
 }
 
 /** Seconds elapsed for the given task in the active timer, or 0. */
 export function elapsedSecondsFor(taskId: number): number {
   if (!state.active || state.active.taskId !== taskId) return 0;
-  return Math.max(0, Math.floor((state.now - state.active.startedAt) / 1000));
+  return Math.max(0, Math.floor(activeElapsedMs(state.active, state.now) / 1000));
 }
 
 function bumpRevision(): void {
   state.revision += 1;
 }
 
+async function persistActiveSegments(
+  taskId: number,
+  taskTitle: string,
+  segments: TimerSegmentRange[],
+): Promise<void> {
+  if (segments.length === 0) return;
+  try {
+    const entries = await saveTimerSession(taskId, segments);
+    if (entries.length > 0) {
+      bumpRevision();
+      toastSuccess(t('timer.switchedSaved', { title: taskTitle }));
+    }
+  } catch (e) {
+    toastError(t('toast.timeSaveError', { message: errorMessage(e) }));
+  }
+}
+
+/** Pauses the active timer without saving or clearing the session. */
+export function pauseTimer(taskId?: number): void {
+  const active = state.active;
+  if (!active || (taskId !== undefined && active.taskId !== taskId)) return;
+  if (active.segmentStartedAt === null) return;
+  const endedAt = Date.now();
+  state.active = {
+    ...active,
+    segments: closeActiveSegments(active, endedAt),
+    segmentStartedAt: null,
+  };
+  state.now = endedAt;
+  stopTicker();
+}
+
+/** Resumes a paused timer without losing the accumulated active time. */
+export function resumeTimer(taskId?: number): void {
+  const active = state.active;
+  if (!active || (taskId !== undefined && active.taskId !== taskId)) return;
+  if (active.segmentStartedAt !== null) return;
+  const now = Date.now();
+  state.active = { ...active, segmentStartedAt: now };
+  state.now = now;
+  startTicker();
+}
+
 /**
- * Starts the global timer for a task. If another task is running, its elapsed
- * time is saved automatically first and a toast informs the user.
+ * Starts the global timer for a task, or resumes it when it is paused. If
+ * another task is active, its active segments are saved automatically first
+ * and a toast informs the user.
  */
 export async function startTimer(taskId: number, taskTitle: string): Promise<void> {
-  if (state.active?.taskId === taskId) return;
+  if (state.active?.taskId === taskId) {
+    if (isTimerPaused(taskId)) resumeTimer(taskId);
+    return;
+  }
   if (state.active) {
     const previous = state.active;
     const endedAt = Date.now();
-    const elapsed = Math.max(0, Math.floor((endedAt - previous.startedAt) / 1000));
+    const segments = closeActiveSegments(previous, endedAt);
     state.active = null;
     state.now = endedAt;
     stopTicker();
-    if (elapsed > 0) {
-      try {
-        await addTimerSession(
-          previous.taskId,
-          new Date(previous.startedAt).toISOString(),
-          new Date(endedAt).toISOString(),
-        );
-        bumpRevision();
-        toastSuccess(t('timer.switchedSaved', { title: previous.taskTitle }));
-      } catch (e) {
-        toastError(t('toast.timeSaveError', { message: errorMessage(e) }));
-      }
-    }
+    await persistActiveSegments(previous.taskId, previous.taskTitle, segments);
   }
-  state.active = { taskId, taskTitle, startedAt: Date.now() };
+  state.active = { taskId, taskTitle, segments: [], segmentStartedAt: Date.now() };
   state.now = Date.now();
   startTicker();
 }
 
 /**
- * Stops the active timer and returns the pending session for confirmation.
- * The timer is cleared immediately; confirming persists it, cancelling discards it.
+ * Stops the active timer and asks the backend to calculate the pending
+ * session. The active state is cleared immediately; confirming persists it,
+ * cancelling discards it.
  */
-export function stopTimerForConfirmation(): PendingTimer | null {
+export async function stopTimerForConfirmation(): Promise<PendingTimer | null> {
   const active = state.active;
   if (!active) return null;
   const endedAt = Date.now();
-  const elapsed = Math.max(0, Math.floor((endedAt - active.startedAt) / 1000));
+  const segments = closeActiveSegments(active, endedAt);
   state.active = null;
   state.now = endedAt;
   stopTicker();
-  if (elapsed <= 0) return null;
-  return {
-    taskId: active.taskId,
-    taskTitle: active.taskTitle,
-    startedAt: active.startedAt,
-    endedAt,
-    elapsed,
-  };
+  if (segments.length === 0) return null;
+  try {
+    const preview = await previewTimerSession(active.taskId, segments);
+    if (preview.totalSeconds <= 0) return null;
+    return {
+      taskId: active.taskId,
+      taskTitle: active.taskTitle,
+      segments,
+      preview,
+    };
+  } catch (e) {
+    toastError(t('toast.timeSaveError', { message: errorMessage(e) }));
+    return null;
+  }
 }
 
 /** Persists a pending timer session after the user confirms it. */
 export async function commitPendingTimer(pending: PendingTimer): Promise<boolean> {
-  if (pending.elapsed <= 0) return true;
+  if (pending.preview.totalSeconds <= 0) return true;
   try {
-    await addTimerSession(
-      pending.taskId,
-      new Date(pending.startedAt).toISOString(),
-      new Date(pending.endedAt).toISOString(),
-    );
+    await saveTimerSession(pending.taskId, pending.segments);
     bumpRevision();
-    toastSuccess(t('timer.timeAddedToast', { time: formatClock(pending.elapsed) }));
+    toastSuccess(t('timer.timeAddedToast', { time: formatClock(pending.preview.totalSeconds) }));
     return true;
   } catch (e) {
     toastError(t('toast.timeSaveError', { message: errorMessage(e) }));

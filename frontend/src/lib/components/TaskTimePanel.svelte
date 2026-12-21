@@ -4,26 +4,23 @@
   import { toastError, toastSuccess } from '../stores/toasts.svelte.ts';
   import { errorMessage } from '../utils/errors';
   import { todayISO, formatWorkDateTime } from '../utils/dates';
-  import { formatDuration } from '../utils/duration';
+  import { formatClock } from '../utils/duration';
   import Button from '../ui/Button.svelte';
   import IconButton from '../ui/IconButton.svelte';
   import DatePicker from '../ui/DatePicker.svelte';
   import DurationInput from './DurationInput.svelte';
-  import ConfirmDialog from './ConfirmDialog.svelte';
   import { t } from '../i18n/index.svelte.ts';
 
   let {
     taskId = null,
     timeEntries = [],
     loadingTime = false,
-    durationFormat = '1h 30min',
     documentMode = false,
     onChanged = () => {},
   }: {
     taskId?: number | null;
     timeEntries?: models.TimeEntry[];
     loadingTime?: boolean;
-    durationFormat?: string;
     documentMode?: boolean;
     onChanged?: () => void | Promise<void>;
   } = $props();
@@ -33,7 +30,6 @@
   let editingTimeId = $state<number | null>(null);
   let editTimeSeconds = $state(0);
   let editTimeDate = $state('');
-  let deletingTimeEntry = $state<models.TimeEntry | null>(null);
 
   async function addTimeEntry(): Promise<void> {
     if (taskId == null || newTimeSeconds <= 0) return;
@@ -66,10 +62,7 @@
     }
   }
 
-  async function deleteTimeEntry(): Promise<void> {
-    const entry = deletingTimeEntry;
-    deletingTimeEntry = null;
-    if (!entry) return;
+  async function deleteTimeEntry(entry: models.TimeEntry): Promise<void> {
     try {
       await deleteTaskTime(entry.id);
       await onChanged();
@@ -196,7 +189,7 @@
               <div class="flex items-center justify-between gap-3">
                 <div class="min-w-0">
                   <p class="font-medium tabular-nums" style="color: var(--text)">
-                    {formatDuration(entry.seconds, durationFormat)}
+                    {formatClock(entry.seconds)}
                   </p>
                   <p class="mt-0.5 text-xs" style="color: var(--text-muted)">
                     {formatWorkDateTime(entry.work_date, entry.recorded_at)} ·
@@ -216,7 +209,7 @@
                     icon="trash"
                     label={t('task.timeDelete')}
                     small
-                    onclick={() => (deletingTimeEntry = entry)}
+                    onclick={() => void deleteTimeEntry(entry)}
                   />
                 </div>
               </div>
@@ -227,18 +220,3 @@
     {/if}
   </div>
 </div>
-
-<ConfirmDialog
-  open={deletingTimeEntry !== null}
-  title={t('task.timeDeleteTitle')}
-  message={deletingTimeEntry
-    ? t('task.timeDeleteMessage', {
-        time: formatDuration(deletingTimeEntry.seconds, durationFormat),
-        date: formatWorkDateTime(deletingTimeEntry.work_date, deletingTimeEntry.recorded_at),
-      })
-    : ''}
-  confirmText={t('confirm.yes')}
-  danger={true}
-  onConfirm={() => void deleteTimeEntry()}
-  onCancel={() => (deletingTimeEntry = null)}
-/>

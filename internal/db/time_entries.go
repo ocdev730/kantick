@@ -2,8 +2,10 @@ package db
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -38,6 +40,16 @@ func validateTimeSource(source string) (string, error) {
 // adjustTaskTotalTx updates tasks.total_seconds by delta and logs the change.
 // It returns the task's new total and fails with ErrNotFound when the task is missing.
 func adjustTaskTotalTx(tx *sql.Tx, taskID int64, delta int) (int, error) {
+	return adjustTaskTotalTxWithAudit(tx, taskID, delta, true)
+}
+
+// adjustTaskTotalTxSilent updates tasks.total_seconds without logging a generic
+// total change; callers write a specific time-entry audit record instead.
+func adjustTaskTotalTxSilent(tx *sql.Tx, taskID int64, delta int) (int, error) {
+	return adjustTaskTotalTxWithAudit(tx, taskID, delta, false)
+}
+
+func adjustTaskTotalTxWithAudit(tx *sql.Tx, taskID int64, delta int, audit bool) (int, error) {
 	var oldTotal int
 	if err := tx.QueryRow("SELECT total_seconds FROM tasks WHERE id=?", taskID).Scan(&oldTotal); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -55,13 +67,25 @@ func adjustTaskTotalTx(tx *sql.Tx, taskID int64, delta int) (int, error) {
 	); err != nil {
 		return 0, fmt.Errorf("update task %d total: %w", taskID, err)
 	}
-	if newTotal != oldTotal {
+	if audit && newTotal != oldTotal {
 		if err := logChange(tx, taskID, "update", "total_seconds",
 			strconv.Itoa(oldTotal), strconv.Itoa(newTotal)); err != nil {
 			return 0, err
 		}
 	}
 	return newTotal, nil
+}
+
+func timeEntryAuditValue(seconds int, workDate, source string) string {
+	payload, err := json.Marshal(struct {
+		Seconds  int    `json:"seconds"`
+		WorkDate string `json:"work_date"`
+		Source   string `json:"source"`
+	}{seconds, workDate, source})
+	if err != nil {
+		return ""
+	}
+	return string(payload)
 }
 
 func insertTimeEntryTx(
@@ -120,8 +144,133 @@ func (d *DB) AddTaskTime(taskID int64, seconds int, workDate, source string) (mo
 	return entry, nil
 }
 
-// AddTimerSession records a completed timer run, splitting it into one entry per
-// local calendar day so time is attributed to the days it was actually worked.
+func calculateTimerSession(segments []models.TimerSegment) (models.TimerSessionPreview, error) {
+	dayMs := make(map[string]int64)
+	var totalMs int64
+	for _, seg := range segments {
+		if seg.EndedAtMs < seg.StartedAtMs {
+			return models.TimerSessionPreview{}, apperr.New(apperr.CodeTimerRangeInvalid, "timer end cannot be before start")
+		}
+		if seg.EndedAtMs == seg.StartedAtMs {
+			continue
+		}
+		totalMs += seg.EndedAtMs - seg.StartedAtMs
+		cursor := time.UnixMilli(seg.StartedAtMs).In(time.Local)
+		end := time.UnixMilli(seg.EndedAtMs).In(time.Local)
+		for cursor.Before(end) {
+			dayEnd := time.Date(cursor.Year(), cursor.Month(), cursor.Day()+1, 0, 0, 0, 0, time.Local)
+			pieceEnd := end
+			if dayEnd.Before(end) {
+				pieceEnd = dayEnd
+			}
+			pieceMs := pieceEnd.Sub(cursor).Milliseconds()
+			if pieceMs > 0 {
+				dayMs[cursor.Format(dateLayout)] += pieceMs
+			}
+			cursor = pieceEnd
+		}
+	}
+
+	workDates := make([]string, 0, len(dayMs))
+	for workDate := range dayMs {
+		workDates = append(workDates, workDate)
+	}
+	sort.Strings(workDates)
+
+	preview := models.TimerSessionPreview{
+		TotalMs:      totalMs,
+		TotalSeconds: int(totalMs / 1000),
+		Days:         make([]models.TimerDayPreview, 0, len(workDates)),
+	}
+	baseSeconds := 0
+	for _, workDate := range workDates {
+		activeMs := dayMs[workDate]
+		seconds := int(activeMs / 1000)
+		baseSeconds += seconds
+		preview.Days = append(preview.Days, models.TimerDayPreview{
+			WorkDate: workDate,
+			ActiveMs: activeMs,
+			Seconds:  seconds,
+		})
+	}
+
+	// Distribute the rounded-up seconds left over by flooring each day to the
+	// days with the largest millisecond remainder; ties favor the earlier day.
+	leftover := preview.TotalSeconds - baseSeconds
+	if leftover > 0 {
+		order := make([]int, len(preview.Days))
+		for i := range order {
+			order[i] = i
+		}
+		sort.SliceStable(order, func(i, j int) bool {
+			left := preview.Days[order[i]]
+			right := preview.Days[order[j]]
+			leftRem := left.ActiveMs % 1000
+			rightRem := right.ActiveMs % 1000
+			if leftRem != rightRem {
+				return leftRem > rightRem
+			}
+			return left.WorkDate < right.WorkDate
+		})
+		for i := 0; i < leftover && i < len(order); i++ {
+			preview.Days[order[i]].Seconds++
+		}
+	}
+	return preview, nil
+}
+
+// PreviewTimerSession calculates a timer session split by local calendar day
+// without writing anything to the database.
+func (d *DB) PreviewTimerSession(taskID int64, segments []models.TimerSegment) (models.TimerSessionPreview, error) {
+	var exists int
+	err := d.conn.QueryRow("SELECT 1 FROM tasks WHERE id=?", taskID).Scan(&exists)
+	if errors.Is(err, sql.ErrNoRows) {
+		return models.TimerSessionPreview{}, taskNotFound(taskID)
+	}
+	if err != nil {
+		return models.TimerSessionPreview{}, fmt.Errorf("check task %d: %w", taskID, err)
+	}
+	return calculateTimerSession(segments)
+}
+
+// SaveTimerSession records the active segments of a completed timer session,
+// splitting the active time into one entry per local calendar day.
+func (d *DB) SaveTimerSession(taskID int64, segments []models.TimerSegment) ([]models.TimeEntry, error) {
+	preview, err := calculateTimerSession(segments)
+	if err != nil {
+		return nil, err
+	}
+	if preview.TotalSeconds <= 0 {
+		return []models.TimeEntry{}, nil
+	}
+
+	recordedAt := time.Now().UTC().Format(time.RFC3339)
+	entries := make([]models.TimeEntry, 0, len(preview.Days))
+	err = d.withTx(func(tx *sql.Tx) error {
+		if _, err := adjustTaskTotalTx(tx, taskID, preview.TotalSeconds); err != nil {
+			return err
+		}
+		for _, day := range preview.Days {
+			if day.Seconds <= 0 {
+				continue
+			}
+			entry, err := insertTimeEntryTx(tx, taskID, day.Seconds, day.WorkDate, recordedAt, "timer")
+			if err != nil {
+				return err
+			}
+			entries = append(entries, entry)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return entries, nil
+}
+
+// AddTimerSession records a completed continuous timer run, splitting it into
+// one entry per local calendar day so time is attributed to the days it was
+// actually worked.
 func (d *DB) AddTimerSession(taskID int64, startedAt, endedAt string) ([]models.TimeEntry, error) {
 	start, err := time.Parse(time.RFC3339, startedAt)
 	if err != nil {
@@ -134,57 +283,10 @@ func (d *DB) AddTimerSession(taskID int64, startedAt, endedAt string) ([]models.
 	if end.Before(start) {
 		return nil, apperr.New(apperr.CodeTimerRangeInvalid, "timer end cannot be before start")
 	}
-
-	totalSeconds := int(end.Sub(start).Seconds())
-	if totalSeconds <= 0 {
-		return []models.TimeEntry{}, nil
-	}
-
-	type segment struct {
-		workDate string
-		seconds  int
-	}
-	startLocal := start.In(time.Local)
-	endLocal := end.In(time.Local)
-	cursor := startLocal
-	remaining := totalSeconds
-	var segments []segment
-	for remaining > 0 {
-		dayEnd := time.Date(cursor.Year(), cursor.Month(), cursor.Day()+1, 0, 0, 0, 0, time.Local)
-		segSeconds := remaining
-		if dayEnd.Before(endLocal) {
-			segSeconds = int(dayEnd.Sub(cursor).Seconds())
-			if segSeconds <= 0 {
-				segSeconds = 1
-			}
-			if segSeconds > remaining {
-				segSeconds = remaining
-			}
-		}
-		segments = append(segments, segment{workDate: cursor.Format(dateLayout), seconds: segSeconds})
-		remaining -= segSeconds
-		cursor = dayEnd
-	}
-
-	recordedAt := end.UTC().Format(time.RFC3339)
-	entries := make([]models.TimeEntry, 0, len(segments))
-	err = d.withTx(func(tx *sql.Tx) error {
-		if _, err := adjustTaskTotalTx(tx, taskID, totalSeconds); err != nil {
-			return err
-		}
-		for _, seg := range segments {
-			entry, err := insertTimeEntryTx(tx, taskID, seg.seconds, seg.workDate, recordedAt, "timer")
-			if err != nil {
-				return err
-			}
-			entries = append(entries, entry)
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return entries, nil
+	return d.SaveTimerSession(taskID, []models.TimerSegment{{
+		StartedAtMs: start.UnixMilli(),
+		EndedAtMs:   end.UnixMilli(),
+	}})
 }
 
 // GetTaskTimeEntries returns all time entries for a task, grouped newest first.
@@ -213,7 +315,7 @@ func (d *DB) GetTaskTimeEntries(taskID int64) ([]models.TimeEntry, error) {
 }
 
 // UpdateTaskTime edits an existing entry's seconds and work date, adjusting the
-// task total in the same transaction.
+// task total and logging an explicit time-entry audit record in the same transaction.
 func (d *DB) UpdateTaskTime(id int64, seconds int, workDate string) error {
 	if seconds <= 0 {
 		return apperr.New(apperr.CodeTimeSecondsInvalid, "time must be greater than zero")
@@ -225,14 +327,18 @@ func (d *DB) UpdateTaskTime(id int64, seconds int, workDate string) error {
 	return d.withTx(func(tx *sql.Tx) error {
 		var taskID int64
 		var oldSeconds int
+		var oldWorkDate, source string
 		err := tx.QueryRow(
-			"SELECT task_id, seconds FROM task_time_entries WHERE id=?", id,
-		).Scan(&taskID, &oldSeconds)
+			"SELECT task_id, seconds, work_date, source FROM task_time_entries WHERE id=?", id,
+		).Scan(&taskID, &oldSeconds, &oldWorkDate, &source)
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return apperr.New(apperr.CodeNotFound, "time entry %d not found", id)
 			}
 			return fmt.Errorf("get time entry %d: %w", id, err)
+		}
+		if oldSeconds == seconds && oldWorkDate == workDate {
+			return nil
 		}
 		if _, err := tx.Exec(
 			"UPDATE task_time_entries SET seconds=?, work_date=? WHERE id=?",
@@ -240,19 +346,25 @@ func (d *DB) UpdateTaskTime(id int64, seconds int, workDate string) error {
 		); err != nil {
 			return fmt.Errorf("update time entry %d: %w", id, err)
 		}
-		_, err = adjustTaskTotalTx(tx, taskID, seconds-oldSeconds)
-		return err
+		if _, err := adjustTaskTotalTxSilent(tx, taskID, seconds-oldSeconds); err != nil {
+			return err
+		}
+		return logChange(tx, taskID, "time_update", "time_entry",
+			timeEntryAuditValue(oldSeconds, oldWorkDate, source),
+			timeEntryAuditValue(seconds, workDate, source))
 	})
 }
 
-// DeleteTaskTime removes an entry and subtracts its seconds from the task total.
+// DeleteTaskTime removes an entry, subtracts its seconds from the task total and
+// logs an explicit time-entry deletion audit record.
 func (d *DB) DeleteTaskTime(id int64) error {
 	return d.withTx(func(tx *sql.Tx) error {
 		var taskID int64
 		var seconds int
+		var workDate, source string
 		err := tx.QueryRow(
-			"SELECT task_id, seconds FROM task_time_entries WHERE id=?", id,
-		).Scan(&taskID, &seconds)
+			"SELECT task_id, seconds, work_date, source FROM task_time_entries WHERE id=?", id,
+		).Scan(&taskID, &seconds, &workDate, &source)
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return apperr.New(apperr.CodeNotFound, "time entry %d not found", id)
@@ -262,7 +374,10 @@ func (d *DB) DeleteTaskTime(id int64) error {
 		if _, err := tx.Exec("DELETE FROM task_time_entries WHERE id=?", id); err != nil {
 			return fmt.Errorf("delete time entry %d: %w", id, err)
 		}
-		_, err = adjustTaskTotalTx(tx, taskID, -seconds)
-		return err
+		if _, err := adjustTaskTotalTxSilent(tx, taskID, -seconds); err != nil {
+			return err
+		}
+		return logChange(tx, taskID, "time_delete", "time_entry",
+			timeEntryAuditValue(seconds, workDate, source), "")
 	})
 }

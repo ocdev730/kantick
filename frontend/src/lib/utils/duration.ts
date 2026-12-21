@@ -51,7 +51,7 @@ export function formatClock(totalSeconds: number): string {
 
 /**
  * Parse a human-readable duration input into seconds.
- * Accepts formats like "2h 30m", "1h", "45m", "2.5h", "1:30", "90min".
+ * Accepts formats like "2h 30m 15s", "1h", "45m", "90s", "2.5h", "1:30", "1:30:45", "90min".
  * @param input - Duration string
  * @returns Total seconds, or NaN if unparseable
  */
@@ -59,25 +59,40 @@ export function parseDurationInput(input: string): number {
   const trimmed = input.trim().toLowerCase();
   if (!trimmed) return NaN;
 
+  // Try "H:MM:SS" format
+  const clockMatch = trimmed.match(/^(\d+):(\d{1,2}):(\d{1,2})$/);
+  if (clockMatch) {
+    return (
+      parseInt(clockMatch[1], 10) * 3600 +
+      parseInt(clockMatch[2], 10) * 60 +
+      parseInt(clockMatch[3], 10)
+    );
+  }
+
   // Try "H:MM" format
   const colonMatch = trimmed.match(/^(\d+):(\d{1,2})$/);
   if (colonMatch) {
     return parseInt(colonMatch[1], 10) * 3600 + parseInt(colonMatch[2], 10) * 60;
   }
 
-  // Try "Xh Ym" or "Xh" or "Ym" or "X.Yh" formats
+  // Try "Xh Ym Zs" or "Xh" or "Ym" or "Zs" or "X.Yh" formats
   const hRegex = /(\d+(?:\.\d+)?)\s*h/;
   const mRegex = /(\d+)\s*m(?:in)?/;
+  const sRegex = /(\d+)\s*s(?:ec)?/;
   const hMatch = trimmed.match(hRegex);
   const mMatch = trimmed.match(mRegex);
+  const sMatch = trimmed.match(sRegex);
 
-  if (hMatch || mMatch) {
+  if (hMatch || mMatch || sMatch) {
     let total = 0;
     if (hMatch) {
       total += parseFloat(hMatch[1]) * 3600;
     }
     if (mMatch) {
       total += parseInt(mMatch[1], 10) * 60;
+    }
+    if (sMatch) {
+      total += parseInt(sMatch[1], 10);
     }
     return total;
   }

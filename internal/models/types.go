@@ -46,6 +46,26 @@ type TimeEntry struct {
 	Source     string `json:"source"` // manual | timer
 }
 
+// TimerSegment is one active interval of a timer session in Unix milliseconds.
+type TimerSegment struct {
+	StartedAtMs int64 `json:"started_at_ms"`
+	EndedAtMs   int64 `json:"ended_at_ms"`
+}
+
+// TimerDayPreview is the active time attributed to one local calendar day.
+type TimerDayPreview struct {
+	WorkDate string `json:"work_date"`
+	ActiveMs int64  `json:"active_ms"`
+	Seconds  int    `json:"seconds"`
+}
+
+// TimerSessionPreview is the result of calculating a timer session without saving it.
+type TimerSessionPreview struct {
+	TotalMs      int64             `json:"total_ms"`
+	TotalSeconds int               `json:"total_seconds"`
+	Days         []TimerDayPreview `json:"days"`
+}
+
 // TaskChange represents an audit log entry for a task.
 type TaskChange struct {
 	ID         int64  `json:"id"`

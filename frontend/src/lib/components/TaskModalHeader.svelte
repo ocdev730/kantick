@@ -50,11 +50,11 @@
 >
   <div class="flex min-w-0 items-center gap-2">
     <h2 id="task-modal-title" class="truncate text-base font-semibold" style="color: var(--text)">
-      {task ? (readOnly ? task.title : t('task.edit')) : t('task.new')}
+      {task ? task.title : t('task.new')}
     </h2>
     {#if readOnly}
       <Badge variant="neutral">{t('task.readOnly')}</Badge>
-    {:else if documentMode}
+    {:else if task}
       <Badge variant={dirty ? 'warning' : 'success'}>
         {dirty ? t('task.unsaved') : t('task.noChanges')}
       </Badge>
@@ -71,24 +71,12 @@
         alwaysClock
         onChanged={onTimeChanged}
       />
-      <IconButton
-        icon="calendar"
-        label={t('task.tabTime')}
-        active={activeTab === 'time'}
-        onclick={() => onTabChange(activeTab === 'time' ? 'edit' : 'time')}
-      />
-      <IconButton
-        icon={activeTab === 'history' ? 'pencil' : 'clock'}
-        label={activeTab === 'history' ? t('task.backToTask') : t('task.showHistory')}
-        active={activeTab === 'history'}
-        onclick={() => onTabChange(activeTab === 'history' ? 'edit' : 'history')}
-      />
     {/if}
     {#if readOnly}
       <Button variant="primary" size="sm" icon="pencil" onclick={onStartEditing}>
         {t('common.edit')}
       </Button>
-    {:else if activeTab === 'edit'}
+    {:else if task}
       <IconButton
         icon={documentMode ? 'minimize' : 'maximize'}
         label={documentMode ? t('task.exitFullscreen') : t('task.fullscreen')}
@@ -96,11 +84,13 @@
         onclick={onToggleFullscreen}
       />
     {/if}
-    <IconButton icon="x" label={t('common.close')} onclick={onRequestClose} />
+    {#if !documentMode}
+      <IconButton icon="x" label={t('common.close')} onclick={onRequestClose} />
+    {/if}
   </div>
 </div>
 
-{#if !documentMode && !readOnly && task}
+{#if task}
   <div class="flex flex-shrink-0 gap-4 border-b px-4" style="border-color: var(--border)">
     <button
       class={tabClass('edit')}

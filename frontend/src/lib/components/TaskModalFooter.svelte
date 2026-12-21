@@ -56,4 +56,12 @@
       {/if}
     </div>
   </div>
+{:else if documentMode && readOnly}
+  <div
+    class="flex flex-shrink-0 items-center justify-between gap-3 border-t px-4 py-3"
+    style="border-color: var(--border); background: var(--bg-subtle)"
+  >
+    <span class="text-xs" style="color: var(--text-muted)">{t('task.escReadOnly')}</span>
+    <Button variant="secondary" onclick={onRequestClose}>{t('common.close')}</Button>
+  </div>
 {/if}

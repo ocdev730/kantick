@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { parseDurationInput, formatDuration } from '../utils/duration';
+  import { parseDurationInput } from '../utils/duration';
 
   let {
     value = 0,
@@ -21,8 +21,16 @@
   let textValue = $state('');
 
   function displayValue(seconds: number): string {
-    const formatted = formatDuration(seconds, '1h 30min');
-    return formatted === '0min' ? '0m' : formatted;
+    const safe = Math.max(0, Math.floor(seconds || 0));
+    if (safe === 0) return '0m';
+    const hours = Math.floor(safe / 3600);
+    const minutes = Math.floor((safe % 3600) / 60);
+    const remainder = safe % 60;
+    const parts: string[] = [];
+    if (hours > 0) parts.push(`${hours}h`);
+    if (minutes > 0) parts.push(`${minutes}m`);
+    if (remainder > 0) parts.push(`${remainder}s`);
+    return parts.join(' ');
   }
 
   // Keep the text in sync when the value prop changes from outside (e.g. the

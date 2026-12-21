@@ -350,6 +350,70 @@ export namespace models {
 	        this.source = source["source"];
 	    }
 	}
+	export class TimerDayPreview {
+	    work_date: string;
+	    active_ms: number;
+	    seconds: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new TimerDayPreview(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.work_date = source["work_date"];
+	        this.active_ms = source["active_ms"];
+	        this.seconds = source["seconds"];
+	    }
+	}
+	export class TimerSegment {
+	    started_at_ms: number;
+	    ended_at_ms: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new TimerSegment(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.started_at_ms = source["started_at_ms"];
+	        this.ended_at_ms = source["ended_at_ms"];
+	    }
+	}
+	export class TimerSessionPreview {
+	    total_ms: number;
+	    total_seconds: number;
+	    days: TimerDayPreview[];
+	
+	    static createFrom(source: any = {}) {
+	        return new TimerSessionPreview(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.total_ms = source["total_ms"];
+	        this.total_seconds = source["total_seconds"];
+	        this.days = this.convertValues(source["days"], TimerDayPreview);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 
 }
 
