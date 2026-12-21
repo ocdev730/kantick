@@ -147,13 +147,32 @@ func TestDateFormatSetting(t *testing.T) {
 func TestMetricsFormatSetting(t *testing.T) {
 	d := setupTestDB(t)
 
-	for _, format := range []string{"default", "1h 30min", "1:30", "1.5h", "90min"} {
+	for _, format := range []string{"default", "1h 30min", "1:30", "1:30:45", "1.5h", "90min"} {
 		if err := d.UpdateSetting("metrics_format", format); err != nil {
 			t.Errorf("UpdateSetting(metrics_format, %q) failed: %v", format, err)
+		}
+		if got, _ := d.GetSetting("metrics_format", ""); got != format {
+			t.Errorf("metrics_format = %q, want %q", got, format)
 		}
 	}
 	if err := d.UpdateSetting("metrics_format", "bad"); err == nil {
 		t.Fatal("expected error for invalid metrics format, got nil")
+	}
+}
+
+func TestDurationFormatSetting(t *testing.T) {
+	d := setupTestDB(t)
+
+	for _, format := range []string{"1h 30min", "1:30", "1:30:45", "1.5h", "90min"} {
+		if err := d.UpdateSetting("duration_format", format); err != nil {
+			t.Errorf("UpdateSetting(duration_format, %q) failed: %v", format, err)
+		}
+		if got, _ := d.GetSetting("duration_format", ""); got != format {
+			t.Errorf("duration_format = %q, want %q", got, format)
+		}
+	}
+	if err := d.UpdateSetting("duration_format", "bad"); err == nil {
+		t.Fatal("expected error for invalid duration format, got nil")
 	}
 }
 

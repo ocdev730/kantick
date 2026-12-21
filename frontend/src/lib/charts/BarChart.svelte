@@ -83,7 +83,8 @@
           y: {
             beginAtZero: true,
             ticks: {
-              callback: (v) => (Number(v) === 0 ? '0' : formatValue(Number(v))),
+              callback: (v) =>
+                Number(v) === 0 && format !== '1:30:45' ? '0' : formatValue(Number(v)),
               font: { size: 10 },
               color: initial.colors.text,
             },

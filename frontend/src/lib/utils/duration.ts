@@ -5,6 +5,8 @@
  * @returns Formatted duration string (minute precision)
  */
 export function formatDuration(totalSeconds: number, format: string): string {
+  // Clock format keeps seconds and must not collapse to "0m" under a minute.
+  if (format === '1:30:45') return formatClock(Math.max(0, Math.round(totalSeconds || 0)));
   const totalMinutes = Math.round((totalSeconds || 0) / 60);
   if (totalMinutes === 0) return '0m';
   const hours = Math.floor(totalMinutes / 60);

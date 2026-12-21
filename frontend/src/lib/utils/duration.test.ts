@@ -43,6 +43,13 @@ describe('formatDuration', () => {
     expect(formatDuration(9000, '90min')).toBe('150min');
   });
 
+  it('formats as "HH:MM:SS" for format "1:30:45"', () => {
+    expect(formatDuration(3661, '1:30:45')).toBe('01:01:01');
+    expect(formatDuration(0, '1:30:45')).toBe('00:00:00');
+    expect(formatDuration(-5, '1:30:45')).toBe('00:00:00');
+    expect(formatDuration(59.6, '1:30:45')).toBe('00:01:00');
+  });
+
   it('defaults to "1h 30min" format for unknown format', () => {
     expect(formatDuration(9000, 'unknown')).toBe('2h 30min');
   });
@@ -58,6 +65,8 @@ describe('formatHours', () => {
     expect(formatHours(2.5, '1:30')).toBe('2:30');
     expect(formatHours(2.5, '1.5h')).toBe('2.5h');
     expect(formatHours(2.5, '90min')).toBe('150min');
+    expect(formatHours(1.5, '1:30:45')).toBe('01:30:00');
+    expect(formatHours(0, '1:30:45')).toBe('00:00:00');
   });
 });
 

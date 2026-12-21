@@ -18,6 +18,7 @@
   const DURATION_FORMATS = [
     { value: '1h 30min', label: '1h 30min' },
     { value: '1:30', label: '1:30' },
+    { value: '1:30:45', label: '1:30:45' },
     { value: '1.5h', label: '1.5h' },
     { value: '90min', label: '90min' },
   ];

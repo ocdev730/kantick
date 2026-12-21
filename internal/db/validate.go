@@ -110,7 +110,7 @@ func validateSetting(key, value string) error {
 		}
 	case "duration_format":
 		switch value {
-		case "1h 30min", "1:30", "1.5h", "90min":
+		case "1h 30min", "1:30", "1:30:45", "1.5h", "90min":
 		default:
 			return apperr.New(apperr.CodeDurationFormatInvalid, "invalid duration format %q", value)
 		}
@@ -122,7 +122,7 @@ func validateSetting(key, value string) error {
 		}
 	case "metrics_format":
 		switch value {
-		case "default", "1h 30min", "1:30", "1.5h", "90min":
+		case "default", "1h 30min", "1:30", "1:30:45", "1.5h", "90min":
 		default:
 			return apperr.New(apperr.CodeMetricsFormatInvalid, "invalid metrics format %q", value)
 		}
