@@ -9,6 +9,7 @@
   import IconButton from '../ui/IconButton.svelte';
   import DatePicker from '../ui/DatePicker.svelte';
   import DurationInput from './DurationInput.svelte';
+  import ConfirmDialog from './ConfirmDialog.svelte';
   import { t } from '../i18n/index.svelte.ts';
 
   let {
@@ -30,6 +31,7 @@
   let editingTimeId = $state<number | null>(null);
   let editTimeSeconds = $state(0);
   let editTimeDate = $state('');
+  let pendingDelete = $state<models.TimeEntry | null>(null);
 
   async function addTimeEntry(): Promise<void> {
     if (taskId == null || newTimeSeconds <= 0) return;
@@ -60,6 +62,16 @@
     } catch (e) {
       toastError(t('toast.timeUpdateError', { message: errorMessage(e) }));
     }
+  }
+
+  function requestDeleteTime(entry: models.TimeEntry): void {
+    pendingDelete = entry;
+  }
+
+  async function confirmDeleteTime(): Promise<void> {
+    const entry = pendingDelete;
+    pendingDelete = null;
+    if (entry) await deleteTimeEntry(entry);
   }
 
   async function deleteTimeEntry(entry: models.TimeEntry): Promise<void> {
@@ -209,7 +221,7 @@
                     icon="trash"
                     label={t('task.timeDelete')}
                     small
-                    onclick={() => void deleteTimeEntry(entry)}
+                    onclick={() => requestDeleteTime(entry)}
                   />
                 </div>
               </div>
@@ -220,3 +232,14 @@
     {/if}
   </div>
 </div>
+
+<ConfirmDialog
+  open={pendingDelete !== null}
+  title={t('confirm.deleteTimeTitle')}
+  message={t('confirm.deleteTime')}
+  confirmText={t('common.delete')}
+  cancelText={t('common.cancel')}
+  danger={true}
+  onConfirm={() => void confirmDeleteTime()}
+  onCancel={() => (pendingDelete = null)}
+/>

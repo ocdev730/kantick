@@ -14,6 +14,7 @@
   import Metricas from './views/Metricas.svelte';
   import Config from './views/Config.svelte';
   import TaskModal from './lib/components/TaskModal.svelte';
+  import TimerPendingDialog from './lib/components/TimerPendingDialog.svelte';
   import ToastContainer from './lib/components/ToastContainer.svelte';
   import Icon from './lib/ui/Icon.svelte';
   import IconButton from './lib/ui/IconButton.svelte';
@@ -150,7 +151,19 @@
     }
   }
 
-  function openNewTask() {
+  async function openNewTask() {
+    // Re-query catalogs so changes made in Config show up without a restart.
+    // On failure keep the previous arrays and open the modal anyway.
+    try {
+      const [cols, cats] = await Promise.all([
+        AppBindings.GetColumns(),
+        AppBindings.GetCategories(),
+      ]);
+      columns = cols;
+      categories = cats;
+    } catch (e) {
+      console.error('Error refreshing data for new task button:', e);
+    }
     showNewTaskModal = true;
   }
 </script>
@@ -257,6 +270,9 @@
   onSave={handleCreateTask}
   onClose={() => (showNewTaskModal = false)}
 />
+
+<!-- Global timer confirmation (survives card unmounts) -->
+<TimerPendingDialog />
 
 <!-- Toast notifications -->
 <ToastContainer />

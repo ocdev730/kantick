@@ -2,7 +2,6 @@
   import Icon from '../ui/Icon.svelte';
   import IconButton from '../ui/IconButton.svelte';
   import Button from '../ui/Button.svelte';
-  import ConfirmDialog from './ConfirmDialog.svelte';
   import DurationInput from './DurationInput.svelte';
   import DatePicker from '../ui/DatePicker.svelte';
   import { dismissable } from '../ui/dismissable';
@@ -13,7 +12,6 @@
   import { t } from '../i18n/index.svelte.ts';
   import {
     addManualTime,
-    commitPendingTimer,
     elapsedSecondsFor,
     isTimerActive,
     isTimerPaused,
@@ -22,7 +20,6 @@
     resumeTimer,
     startTimer,
     stopTimerForConfirmation,
-    type PendingTimer,
   } from '../stores/timer.svelte.ts';
 
   let {
@@ -46,7 +43,6 @@
   let quickAddOpen = $state(false);
   let customSeconds = $state(0);
   let customDate = $state(todayISO());
-  let pendingTimer = $state<PendingTimer | null>(null);
   let busy = $state(false);
   let addButton = $state<HTMLButtonElement | null>(null);
   let menuEl = $state<HTMLDivElement | null>(null);
@@ -107,28 +103,11 @@
     if (busy) return;
     busy = true;
     try {
-      pendingTimer = await stopTimerForConfirmation();
+      // The global TimerPendingDialog asks for confirmation and saves it.
+      await stopTimerForConfirmation();
     } finally {
       busy = false;
     }
-  }
-
-  async function confirmPending(): Promise<void> {
-    const pending = pendingTimer;
-    if (!pending || busy) return;
-    busy = true;
-    try {
-      if (await commitPendingTimer(pending)) {
-        pendingTimer = null;
-        onChanged?.();
-      }
-    } finally {
-      busy = false;
-    }
-  }
-
-  function cancelPending(): void {
-    pendingTimer = null;
   }
 </script>
 
@@ -240,16 +219,4 @@
       </div>
     {/if}
   {/if}
-
-  <ConfirmDialog
-    open={pendingTimer !== null}
-    title={t('timer.confirmTitle')}
-    message={t('timer.confirmMessage', {
-      time: formatClock(pendingTimer?.preview.totalSeconds ?? 0),
-    })}
-    confirmText={t('timer.confirmTitle')}
-    cancelText={t('common.cancel')}
-    onConfirm={() => void confirmPending()}
-    onCancel={cancelPending}
-  />
 </div>

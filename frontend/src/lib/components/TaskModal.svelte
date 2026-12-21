@@ -5,6 +5,7 @@
   import { models } from '../../lib/wailsjs/wailsjs/go/models';
   import { fetchTaskChanges, fetchTaskTimeEntries } from '../services/tasks';
   import { toastError } from '../stores/toasts.svelte.ts';
+  import { getTimerRevision } from '../stores/timer.svelte.ts';
   import { errorMessage } from '../utils/errors';
   import Modal from '../ui/Modal.svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
@@ -62,6 +63,12 @@
   let initialSnapshot = $state('');
   let hasReadOnlyOrigin = $state(false);
   let showDiscardConfirm = $state(false);
+  // One mounted instance is reused while switching tasks. Reinitialize only
+  // when it opens or the task id changes: after a save the parent replaces the
+  // task object with fresh data for the same id, and that must not reset the
+  // read-only/document mode the user is in.
+  let initializedForOpen = false;
+  let initializedTaskId: number | null = null;
 
   function formSnapshot(): string {
     return JSON.stringify([
@@ -100,24 +107,40 @@
   // opt-in. The body runs inside untrack(): formSnapshot() reads every form
   // field, and tracking those reads would reset the form on every keystroke.
   $effect(() => {
-    if (open) {
-      void task;
-      void initialReadOnly;
-      void initialFullscreen;
-      untrack(() => {
-        loadTaskFields();
-        activeTab = 'edit';
-        hasReadOnlyOrigin = Boolean(task && initialReadOnly);
-        readOnly = hasReadOnlyOrigin;
-        documentMode = Boolean(task && (initialFullscreen || initialReadOnly));
-        history = [];
-        loadingHistory = false;
-        timeEntries = [];
-        loadingTime = false;
-        initialSnapshot = formSnapshot();
-      });
-      if (task) void loadTimeEntries();
+    if (!open) {
+      initializedForOpen = false;
+      return;
     }
+    void initialReadOnly;
+    void initialFullscreen;
+    const taskId = task?.id ?? null;
+    if (initializedForOpen && taskId === initializedTaskId) return;
+    initializedForOpen = true;
+    initializedTaskId = taskId;
+    untrack(() => {
+      loadTaskFields();
+      activeTab = 'edit';
+      hasReadOnlyOrigin = Boolean(task && initialReadOnly);
+      readOnly = hasReadOnlyOrigin;
+      documentMode = Boolean(task && (initialFullscreen || initialReadOnly));
+      history = [];
+      loadingHistory = false;
+      timeEntries = [];
+      loadingTime = false;
+      initialSnapshot = formSnapshot();
+    });
+    if (task) void loadTimeEntries();
+  });
+
+  // A timer session confirmed from the global dialog bumps the revision;
+  // reload the entries and notify the parent view.
+  let seenTimerRevision = getTimerRevision();
+  $effect(() => {
+    const revision = getTimerRevision();
+    if (revision === seenTimerRevision) return;
+    seenTimerRevision = revision;
+    if (!open) return;
+    void handleTimeChanged();
   });
 
   const workedDays = $derived(new Set(timeEntries.map((entry) => entry.work_date)).size);
@@ -195,7 +218,6 @@
       if (returnToReadOnly) {
         hasReadOnlyOrigin = true;
         readOnly = true;
-        documentMode = true;
         activeTab = 'edit';
       } else {
         onClose?.();
@@ -208,6 +230,12 @@
   }
 
   function requestClose(): void {
+    // The X and the backdrop must not silently drop unsaved edits: Esc and
+    // Cancelar already ask, so reuse the same discard confirmation.
+    if (dirty) {
+      showDiscardConfirm = true;
+      return;
+    }
     onClose?.();
   }
 
@@ -228,7 +256,6 @@
   function startEditing() {
     readOnly = false;
     activeTab = 'edit';
-    documentMode = true;
     initialSnapshot = formSnapshot();
   }
 
@@ -239,7 +266,6 @@
     formTotalSeconds = timeEntries.reduce((sum, entry) => sum + entry.seconds, 0);
     initialSnapshot = formSnapshot();
     readOnly = true;
-    documentMode = true;
     activeTab = 'edit';
   }
 
@@ -249,7 +275,8 @@
       resetToReadOnly();
       return;
     }
-    requestClose();
+    // Close directly: requestClose would see the still-dirty form and ask again.
+    onClose?.();
   }
 
   function cancelEdit() {
@@ -282,6 +309,7 @@
 {#snippet modalContent()}
   <TaskModalHeader
     {task}
+    taskTitle={formTitle}
     {readOnly}
     {documentMode}
     {dirty}
@@ -290,7 +318,6 @@
     {formTotalSeconds}
     onTimeChanged={() => void handleTimeChanged()}
     onTabChange={handleTabChange}
-    onStartEditing={startEditing}
     onToggleFullscreen={() => (documentMode = !documentMode)}
     onRequestClose={requestClose}
   />
@@ -340,7 +367,7 @@
     {charCount}
     {saving}
     {canSave}
-    onRequestClose={requestClose}
+    onStartEditing={startEditing}
     onCancelEdit={cancelEdit}
     onSave={() => void handleSave()}
   />

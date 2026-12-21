@@ -31,6 +31,12 @@ func (d *DB) GetTaskChanges(taskID int64, limit, offset int) ([]models.TaskChang
 	if limit <= 0 {
 		limit = 50
 	}
+	if limit > 200 {
+		limit = 200
+	}
+	if offset < 0 {
+		offset = 0
+	}
 
 	rows, err := d.conn.Query(
 		`SELECT id, task_id, change_type, field, old_value, new_value, changed_at

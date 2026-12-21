@@ -2,6 +2,7 @@ package db
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"task-todo/internal/apperr"
@@ -78,15 +79,55 @@ func (d *DB) UpdateCategory(id int64, name, color, icon string) error {
 }
 
 // DeleteCategory removes a category by ID and reassigns its tasks to the
-// default category (ID 1). It refuses to delete the default category itself.
+// default category (ID 1), recording the category change per task. It refuses
+// to delete the default category itself.
 func (d *DB) DeleteCategory(id int64) error {
 	if id == 1 {
 		return ErrDefaultCategory
 	}
 
 	return d.withTx(func(tx *sql.Tx) error {
-		if _, err := tx.Exec("UPDATE tasks SET category_id=1 WHERE category_id=?", id); err != nil {
-			return fmt.Errorf("reassign tasks: %w", err)
+		var oldName string
+		err := tx.QueryRow("SELECT name FROM categories WHERE id=?", id).Scan(&oldName)
+		if errors.Is(err, sql.ErrNoRows) {
+			return apperr.New(apperr.CodeNotFound, "category %d not found", id)
+		}
+		if err != nil {
+			return fmt.Errorf("get category %d: %w", id, err)
+		}
+		var newName string
+		if err := tx.QueryRow("SELECT name FROM categories WHERE id=1").Scan(&newName); err != nil {
+			return fmt.Errorf("get default category: %w", err)
+		}
+
+		rows, err := tx.Query("SELECT id FROM tasks WHERE category_id=? ORDER BY id ASC", id)
+		if err != nil {
+			return fmt.Errorf("list tasks of category %d: %w", id, err)
+		}
+		var taskIDs []int64
+		for rows.Next() {
+			var taskID int64
+			if err := rows.Scan(&taskID); err != nil {
+				rows.Close()
+				return fmt.Errorf("scan task of category %d: %w", id, err)
+			}
+			taskIDs = append(taskIDs, taskID)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return err
+		}
+		rows.Close()
+
+		for _, taskID := range taskIDs {
+			if _, err := tx.Exec(
+				"UPDATE tasks SET category_id=1, updated_at=datetime('now') WHERE id=?", taskID,
+			); err != nil {
+				return fmt.Errorf("reassign task %d: %w", taskID, err)
+			}
+			if err := logChange(tx, taskID, "update", "category_id", oldName, newName); err != nil {
+				return err
+			}
 		}
 
 		result, err := tx.Exec("DELETE FROM categories WHERE id=?", id)

@@ -24,10 +24,16 @@ export interface ActiveTimer {
   segmentStartedAt: number | null;
 }
 
-const state = $state<{ active: ActiveTimer | null; now: number; revision: number }>({
+const state = $state<{
+  active: ActiveTimer | null;
+  now: number;
+  revision: number;
+  pending: PendingTimer | null;
+}>({
   active: null,
   now: Date.now(),
   revision: 0,
+  pending: null,
 });
 
 let ticker: ReturnType<typeof setInterval> | null = null;
@@ -75,6 +81,16 @@ export function getTimerRevision(): number {
   return state.revision;
 }
 
+/** Pending timer session waiting for the user's confirmation (or null). */
+export function getPendingTimer(): PendingTimer | null {
+  return state.pending;
+}
+
+/** Discards the pending timer session without saving it. */
+export function cancelPendingTimer(): void {
+  state.pending = null;
+}
+
 /** True when the given task owns the global timer (running or paused). */
 export function isTimerActive(taskId: number): boolean {
   return state.active?.taskId === taskId;
@@ -104,16 +120,18 @@ async function persistActiveSegments(
   taskId: number,
   taskTitle: string,
   segments: TimerSegmentRange[],
-): Promise<void> {
-  if (segments.length === 0) return;
+): Promise<boolean> {
+  if (segments.length === 0) return true;
   try {
     const entries = await saveTimerSession(taskId, segments);
     if (entries.length > 0) {
       bumpRevision();
       toastSuccess(t('timer.switchedSaved', { title: taskTitle }));
     }
+    return true;
   } catch (e) {
     toastError(t('toast.timeSaveError', { message: errorMessage(e) }));
+    return false;
   }
 }
 
@@ -157,10 +175,25 @@ export async function startTimer(taskId: number, taskTitle: string): Promise<voi
     const previous = state.active;
     const endedAt = Date.now();
     const segments = closeActiveSegments(previous, endedAt);
+    const wasRunning = previous.segmentStartedAt !== null;
+    // Persist first: the previous session must survive a failed save, so the
+    // new timer only starts once the old segments are safely stored.
+    const saved = await persistActiveSegments(previous.taskId, previous.taskTitle, segments);
+    if (!saved) {
+      state.active = {
+        ...previous,
+        segments,
+        // Keep counting from the close point when it was running; stay paused
+        // otherwise.
+        segmentStartedAt: wasRunning ? endedAt : null,
+      };
+      state.now = endedAt;
+      if (wasRunning) startTicker();
+      return;
+    }
     state.active = null;
     state.now = endedAt;
     stopTicker();
-    await persistActiveSegments(previous.taskId, previous.taskTitle, segments);
   }
   state.active = { taskId, taskTitle, segments: [], segmentStartedAt: Date.now() };
   state.now = Date.now();
@@ -169,27 +202,39 @@ export async function startTimer(taskId: number, taskTitle: string): Promise<voi
 
 /**
  * Stops the active timer and asks the backend to calculate the pending
- * session. The active state is cleared immediately; confirming persists it,
- * cancelling discards it.
+ * session. The timer stays active until the preview succeeds: a failed preview
+ * must not lose the running/paused session. Confirming persists it, cancelling
+ * discards it.
  */
 export async function stopTimerForConfirmation(): Promise<PendingTimer | null> {
   const active = state.active;
   if (!active) return null;
   const endedAt = Date.now();
   const segments = closeActiveSegments(active, endedAt);
-  state.active = null;
-  state.now = endedAt;
-  stopTicker();
-  if (segments.length === 0) return null;
+  const clearActive = () => {
+    state.active = null;
+    state.now = endedAt;
+    stopTicker();
+  };
+  if (segments.length === 0) {
+    clearActive();
+    return null;
+  }
   try {
     const preview = await previewTimerSession(active.taskId, segments);
-    if (preview.totalSeconds <= 0) return null;
-    return {
+    if (preview.totalSeconds <= 0) {
+      clearActive();
+      return null;
+    }
+    clearActive();
+    const pending: PendingTimer = {
       taskId: active.taskId,
       taskTitle: active.taskTitle,
       segments,
       preview,
     };
+    state.pending = pending;
+    return pending;
   } catch (e) {
     toastError(t('toast.timeSaveError', { message: errorMessage(e) }));
     return null;
@@ -198,13 +243,19 @@ export async function stopTimerForConfirmation(): Promise<PendingTimer | null> {
 
 /** Persists a pending timer session after the user confirms it. */
 export async function commitPendingTimer(pending: PendingTimer): Promise<boolean> {
-  if (pending.preview.totalSeconds <= 0) return true;
+  if (pending.preview.totalSeconds <= 0) {
+    state.pending = null;
+    return true;
+  }
   try {
     await saveTimerSession(pending.taskId, pending.segments);
+    // There is a single pending session: clear it once persisted.
+    state.pending = null;
     bumpRevision();
     toastSuccess(t('timer.timeAddedToast', { time: formatClock(pending.preview.totalSeconds) }));
     return true;
   } catch (e) {
+    // Keep the pending session so the dialog can retry or cancel it.
     toastError(t('toast.timeSaveError', { message: errorMessage(e) }));
     return false;
   }
@@ -232,6 +283,7 @@ export async function addManualTime(
 export function resetTimerState(): void {
   stopTicker();
   state.active = null;
+  state.pending = null;
   state.now = Date.now();
   state.revision = 0;
 }

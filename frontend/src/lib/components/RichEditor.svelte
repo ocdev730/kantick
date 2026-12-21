@@ -895,7 +895,10 @@
     let ok = false;
     if (mode === 'replace') {
       const current = controller.getSelectedImage();
-      ok = controller.setImageAttrs({ src: safeUrl, alt: alt || current?.attrs.alt || null }, false);
+      ok = controller.setImageAttrs(
+        { src: safeUrl, alt: alt || current?.attrs.alt || null },
+        false,
+      );
     } else {
       ok = controller.insertImage({ src: safeUrl, alt: alt || null });
     }

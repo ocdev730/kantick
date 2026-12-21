@@ -4,7 +4,9 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
+	"time"
 
+	"task-todo/internal/apperr"
 	"task-todo/internal/models"
 )
 
@@ -33,6 +35,28 @@ func (d *DB) GetArchivedTasks(filter models.TaskFilter) ([]models.BoardTask, int
 
 // queryTasks is the shared implementation for board, backlog and archived task queries.
 func (d *DB) queryTasks(filter models.TaskFilter, scope taskScope) ([]models.BoardTask, int, error) {
+	// Validate date filters before touching the database: a malformed date or an
+	// inverted range is a user error, not an empty result.
+	if filter.DateFrom != "" || filter.DateTo != "" {
+		var from, to time.Time
+		var err error
+		if filter.DateFrom != "" {
+			from, err = parseDate(filter.DateFrom)
+			if err != nil {
+				return nil, 0, err
+			}
+		}
+		if filter.DateTo != "" {
+			to, err = parseDate(filter.DateTo)
+			if err != nil {
+				return nil, 0, err
+			}
+		}
+		if filter.DateFrom != "" && filter.DateTo != "" && to.Before(from) {
+			return nil, 0, apperr.New(apperr.CodeDateRangeInvalid, "to date cannot be before from date")
+		}
+	}
+
 	where := []string{}
 	args := []any{}
 
@@ -105,6 +129,9 @@ func (d *DB) queryTasks(filter models.TaskFilter, scope taskScope) ([]models.Boa
 	pageSize := filter.PageSize
 	if pageSize < 1 {
 		pageSize = 50
+	}
+	if pageSize > 200 {
+		pageSize = 200
 	}
 	offset := (page - 1) * pageSize
 

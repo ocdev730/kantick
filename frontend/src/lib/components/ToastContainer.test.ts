@@ -21,7 +21,7 @@ describe('ToastContainer', () => {
     render(ToastContainer);
 
     const container = screen.getByRole('alert').parentElement as HTMLElement;
-    expect(container.className).toContain('bottom-6');
+    expect(container.className).toContain('bottom-[5rem]');
     expect(container.className).toContain('right-6');
     expect(screen.getByRole('alert').className).toContain('animate-toast-in');
   });
@@ -32,7 +32,7 @@ describe('ToastContainer', () => {
     render(ToastContainer);
 
     const container = screen.getByRole('alert').parentElement as HTMLElement;
-    expect(container.className).toContain('top-6');
+    expect(container.className).toContain('top-[5.5rem]');
     expect(container.className).toContain('left-6');
     expect(screen.getByRole('alert').className).toContain('animate-toast-in-top');
   });

@@ -62,6 +62,16 @@
 
   const exceedsLimit = $derived(task.daily_avg > hoursPerDay);
 
+  const MAX_TITLE_CHARS = 40;
+
+  function truncateTitle(title: string): string {
+    const chars = Array.from(title);
+    if (chars.length <= MAX_TITLE_CHARS) return title;
+    const clipped = chars.slice(0, MAX_TITLE_CHARS).join('');
+    const trimmed = clipped.trimEnd();
+    return `${trimmed || clipped}...`;
+  }
+
   const dateLabel = $derived(() => {
     const start = formatDate(task.start_date);
     const end = formatDate(task.end_date);
@@ -133,8 +143,8 @@
       aria-label={t('card.open', { title: task.title })}
       onclick={onClick}
     >
-      <h3 class="line-clamp-2 text-sm font-medium leading-snug" style="color: var(--text)">
-        {task.title}
+      <h3 class="break-words text-sm font-medium leading-snug" style="color: var(--text)">
+        {truncateTitle(task.title)}
       </h3>
     </button>
     <div
@@ -278,13 +288,3 @@
     </div>
   {/if}
 </div>
-
-<style>
-  .line-clamp-2 {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-</style>

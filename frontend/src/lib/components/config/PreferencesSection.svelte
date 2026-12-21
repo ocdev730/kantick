@@ -11,7 +11,8 @@
   import { getLocale, getLocales, t } from '../../i18n/index.svelte.ts';
 
   let settingsLoaded = $state(isLoaded());
-  // Database location, relative to the user's home (empty until loaded).
+  // Database location, as reported by the backend (absolute when the DB lives
+  // outside the user's home folder).
   let databasePath = $state('');
 
   const DURATION_FORMATS = [
@@ -196,7 +197,7 @@
           {t('config.toastPositionHint')}
         </p>
       </div>
-      <!-- Database location (read-only, relative to the home folder) -->
+      <!-- Database location (read-only, as reported by the backend) -->
       {#if databasePath}
         <div>
           <span class="mb-1 block text-sm font-medium" style="color: var(--text-secondary)">

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const getTaskChanges = vi.fn();
@@ -23,6 +23,7 @@ vi.mock('../../lib/wailsjs/wailsjs/go/main/App', () => ({
 }));
 
 import TaskModal from './TaskModal.svelte';
+import TimerPendingDialog from './TimerPendingDialog.svelte';
 import { models } from '../../lib/wailsjs/wailsjs/go/models';
 import { isTimerActive, isTimerRunning, resetTimerState } from '../stores/timer.svelte.ts';
 import { todayISO } from '../utils/dates';
@@ -259,7 +260,7 @@ describe('TaskModal', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it('returns to read-only document after saving an edit and hiding the header close', async () => {
+  it('returns to read-only document after saving an edit', async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     const onClose = vi.fn();
     render(TaskModal, {
@@ -276,12 +277,12 @@ describe('TaskModal', () => {
     });
 
     expect(screen.getByText('Solo lectura')).toBeTruthy();
-    expect(screen.queryByLabelText('Cerrar')).toBeNull();
+    expect(screen.getByLabelText('Cerrar')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Cerrar' })).toBeTruthy();
 
     await fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
-    expect(screen.queryByLabelText('Cerrar')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Cerrar' })).toBeNull();
+    expect(screen.getByLabelText('Cerrar')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cerrar' })).toBeTruthy();
 
     const titleInput = screen.getByLabelText('Título') as HTMLInputElement;
     await fireEvent.input(titleInput, { target: { value: 'Tarea editada' } });
@@ -298,6 +299,112 @@ describe('TaskModal', () => {
     expect(screen.getByRole('button', { name: 'Cerrar' })).toBeTruthy();
     await fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps compact mode when editing and saving from a compact read-only view', async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(TaskModal, {
+      props: {
+        open: true,
+        task,
+        columns: [{ id: 1, name: 'Pendiente', color: '#000' }],
+        categories: [{ id: 1, name: 'Sin categoría', color: '#000', icon: '📋' }],
+        initialFullscreen: true,
+        initialReadOnly: true,
+        onSave,
+      },
+    });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Salir de pantalla completa' }));
+    expect(screen.queryByRole('button', { name: 'Salir de pantalla completa' })).toBeNull();
+    expect((screen.getByLabelText('Título') as HTMLInputElement).tagName).toBe('INPUT');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+    expect((screen.getByLabelText('Título') as HTMLInputElement).tagName).toBe('INPUT');
+    expect(screen.getByRole('button', { name: 'Pantalla completa' })).toBeTruthy();
+
+    const titleInput = screen.getByLabelText('Título') as HTMLInputElement;
+    await fireEvent.input(titleInput, { target: { value: 'Tarea editada' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+
+    expect(screen.getByText('Solo lectura')).toBeTruthy();
+    expect((screen.getByLabelText('Título') as HTMLInputElement).tagName).toBe('INPUT');
+    expect(screen.getByRole('button', { name: 'Editar' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Salir de pantalla completa' })).toBeNull();
+  });
+
+  it('keeps compact mode when cancelling an edit from a compact read-only view', async () => {
+    render(TaskModal, {
+      props: {
+        open: true,
+        task,
+        columns: [{ id: 1, name: 'Pendiente', color: '#000' }],
+        categories: [{ id: 1, name: 'Sin categoría', color: '#000', icon: '📋' }],
+        initialFullscreen: true,
+        initialReadOnly: true,
+      },
+    });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Salir de pantalla completa' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+
+    expect(screen.getByText('Solo lectura')).toBeTruthy();
+    expect((screen.getByLabelText('Título') as HTMLInputElement).tagName).toBe('INPUT');
+    expect(screen.getByRole('button', { name: 'Editar' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Salir de pantalla completa' })).toBeNull();
+  });
+
+  it('asks before discarding changes when closing with the header X', async () => {
+    const onClose = vi.fn();
+    render(TaskModal, {
+      props: {
+        open: true,
+        task,
+        columns: [{ id: 1, name: 'Pendiente', color: '#000' }],
+        categories: [{ id: 1, name: 'Sin categoría', color: '#000', icon: '📋' }],
+        onClose,
+      },
+    });
+
+    const titleInput = screen.getByLabelText('Título') as HTMLInputElement;
+    await fireEvent.input(titleInput, { target: { value: 'Tarea cambiada' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
+
+    expect(await screen.findByText('Hay cambios sin guardar. ¿Descartarlos?')).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Descartar' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it('stays in full-screen read-only after saving when the parent replaces the task', async () => {
+    const updatedTask = new models.BoardTask({ ...task, title: 'Tarea editada' });
+    const onSave = vi.fn();
+    const view = render(TaskModal, {
+      props: {
+        open: true,
+        task,
+        columns: [{ id: 1, name: 'Pendiente', color: '#000' }],
+        categories: [{ id: 1, name: 'Sin categoría', color: '#000', icon: '📋' }],
+        onSave,
+      },
+    });
+    // The real parent replaces the task object with fresh data after UpdateTask.
+    onSave.mockImplementation(async () => {
+      await view.rerender({ task: updatedTask });
+    });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Pantalla completa' }));
+    expect((screen.getByLabelText('Título') as HTMLTextAreaElement).tagName).toBe('TEXTAREA');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+
+    expect(screen.getByText('Solo lectura')).toBeTruthy();
+    expect((screen.getByLabelText('Título') as HTMLTextAreaElement).tagName).toBe('TEXTAREA');
+    expect(screen.getByRole('button', { name: 'Salir de pantalla completa' })).toBeTruthy();
   });
 
   it('handles Escape while editing with and without changes', async () => {
@@ -642,6 +749,8 @@ describe('TaskModal', () => {
       },
     });
 
+    render(TimerPendingDialog);
+
     await waitFor(() => expect(screen.getByText('02:00:00')).toBeTruthy());
     await fireEvent.click(screen.getByLabelText('Iniciar conteo'));
     expect(await screen.findByText('00:00:00')).toBeTruthy();
@@ -673,6 +782,8 @@ describe('TaskModal', () => {
         initialReadOnly: true,
       },
     });
+
+    render(TimerPendingDialog);
 
     await waitFor(() => expect(screen.getByText('02:00:00')).toBeTruthy());
     await fireEvent.click(screen.getByLabelText('Iniciar conteo'));
@@ -767,6 +878,10 @@ describe('TaskModal', () => {
     await waitFor(() => expect(updateTaskTime).toHaveBeenCalledWith(10, 5400, '2026-12-16'));
 
     await fireEvent.click(screen.getByLabelText('Eliminar'));
+    const dialog = (await screen.findByText('Eliminar tiempo')).closest(
+      '[role="dialog"]',
+    ) as HTMLElement;
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Eliminar' }));
     await waitFor(() => expect(deleteTaskTime).toHaveBeenCalledWith(10));
   });
 

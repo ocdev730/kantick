@@ -10,7 +10,7 @@
     charCount = 0,
     saving = false,
     canSave = false,
-    onRequestClose = () => {},
+    onStartEditing = () => {},
     onCancelEdit = () => {},
     onSave = () => {},
   }: {
@@ -21,7 +21,7 @@
     charCount?: number;
     saving?: boolean;
     canSave?: boolean;
-    onRequestClose?: () => void;
+    onStartEditing?: () => void;
     onCancelEdit?: () => void;
     onSave?: () => void;
   } = $props();
@@ -47,7 +47,9 @@
     </div>
     <div class="flex items-center gap-2">
       {#if readOnly}
-        <Button variant="secondary" onclick={onRequestClose}>{t('common.close')}</Button>
+        <Button variant="primary" icon="pencil" onclick={onStartEditing}>
+          {t('common.edit')}
+        </Button>
       {:else}
         <Button variant="secondary" onclick={onCancelEdit}>{t('common.cancel')}</Button>
         <Button variant="primary" icon="save" loading={saving} disabled={!canSave} onclick={onSave}>
@@ -62,6 +64,8 @@
     style="border-color: var(--border); background: var(--bg-subtle)"
   >
     <span class="text-xs" style="color: var(--text-muted)">{t('task.escReadOnly')}</span>
-    <Button variant="secondary" onclick={onRequestClose}>{t('common.close')}</Button>
+    <Button variant="primary" icon="pencil" onclick={onStartEditing}>
+      {t('common.edit')}
+    </Button>
   </div>
 {/if}

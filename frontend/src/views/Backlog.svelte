@@ -3,7 +3,7 @@
   import * as App from '../lib/wailsjs/wailsjs/go/main/App';
   import { models } from '../lib/wailsjs/wailsjs/go/models';
   import { getSettings, getSettingValue } from '../lib/stores/settings.svelte.ts';
-  import { getFilters } from '../lib/stores/filters.svelte.ts';
+  import { getFilters, getSortBy, setSortBy } from '../lib/stores/filters.svelte.ts';
   import {
     getPageSize,
     getCurrentPage,
@@ -14,6 +14,7 @@
     canGoNext,
   } from '../lib/stores/pagination.svelte.ts';
   import { toastError, toastSuccess } from '../lib/stores/toasts.svelte.ts';
+  import { getTimerRevision } from '../lib/stores/timer.svelte.ts';
   import TaskCard from '../lib/components/TaskCard.svelte';
   import TaskModal from '../lib/components/TaskModal.svelte';
   import FilterBar from '../lib/components/FilterBar.svelte';
@@ -26,6 +27,17 @@
   import { fetchArchivedTasks, fetchBacklogTasks } from '../lib/services/tasks';
   import { errorMessage } from '../lib/utils/errors';
   import { t } from '../lib/i18n/index.svelte.ts';
+
+  // Backlog sorting shares the filter store with the board; key 0 is reserved
+  // for the backlog (columns use their own ids).
+  const BACKLOG_SORT_KEY = 0;
+  const SORT_OPTIONS = [
+    { value: '', key: 'common.sortManual' as const },
+    { value: 'recent', key: 'common.sortRecent' as const },
+    { value: 'oldest', key: 'common.sortOldest' as const },
+    { value: 'most_hours', key: 'common.sortMostHours' as const },
+    { value: 'least_hours', key: 'common.sortLeastHours' as const },
+  ];
 
   let tasks = $state<models.BoardTask[]>([]);
   let total = $state(0);
@@ -44,6 +56,16 @@
   let deleteTarget = $state<models.BoardTask | null>(null);
   let showArchived = $state(false);
   let loadRevision = 0;
+
+  // A timer session confirmed from the global dialog bumps the revision;
+  // reload the list so totals stay in sync.
+  let seenTimerRevision = getTimerRevision();
+  $effect(() => {
+    const revision = getTimerRevision();
+    if (revision === seenTimerRevision) return;
+    seenTimerRevision = revision;
+    void loadTasks();
+  });
 
   let filters = getFilters();
   let settings = getSettings();
@@ -79,6 +101,7 @@
       filter.category_ids = filters.category_ids;
       filter.page = getCurrentPage('backlog');
       filter.page_size = getPageSize();
+      filter.sort_by = getSortBy(BACKLOG_SORT_KEY);
 
       const result = showArchived
         ? await fetchArchivedTasks(filter)
@@ -87,6 +110,17 @@
       if (revision !== loadRevision) return;
       tasks = result.tasks;
       total = result.total;
+      // Deleting the last task of a page leaves it empty: clamp to the last
+      // real page and reload once. The revision guard drops stale responses
+      // and the clamped page stops the recursion.
+      const pages = totalPages(result.total);
+      const page = getCurrentPage('backlog');
+      if (result.total === 0) {
+        if (page !== 1) setCurrentPage('backlog', 1);
+      } else if (page > pages) {
+        setCurrentPage('backlog', pages);
+        void loadTasks();
+      }
     } catch (e) {
       if (revision !== loadRevision) return;
       console.error('Error loading backlog tasks:', e);
@@ -123,6 +157,12 @@
 
   async function handlePageChange(page: number) {
     setCurrentPage('backlog', page);
+    await loadTasks();
+  }
+
+  async function handleSortChange(sort: string) {
+    setSortBy(BACKLOG_SORT_KEY, sort);
+    setCurrentPage('backlog', 1);
     await loadTasks();
   }
 
@@ -252,13 +292,25 @@
         {showArchived ? t('backlog.archivedSubtitle') : t('backlog.subtitle')}
       </p>
     </div>
-    <Button
-      variant="secondary"
-      icon={showArchived ? 'inbox' : 'archive'}
-      onclick={handleToggleArchived}
-    >
-      {showArchived ? t('backlog.backToActive') : t('backlog.viewArchived')}
-    </Button>
+    <div class="flex items-center gap-2">
+      <select
+        aria-label={t('common.sort')}
+        class="select w-auto"
+        value={getSortBy(BACKLOG_SORT_KEY)}
+        onchange={(e) => void handleSortChange((e.target as HTMLSelectElement).value)}
+      >
+        {#each SORT_OPTIONS as option (option.value)}
+          <option value={option.value}>{t(option.key)}</option>
+        {/each}
+      </select>
+      <Button
+        variant="secondary"
+        icon={showArchived ? 'inbox' : 'archive'}
+        onclick={handleToggleArchived}
+      >
+        {showArchived ? t('backlog.backToActive') : t('backlog.viewArchived')}
+      </Button>
+    </div>
   </div>
 
   <!-- Filters -->

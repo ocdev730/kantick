@@ -19,10 +19,13 @@
   let {
     data,
     height = 200,
+    format = '',
     formatValue = (value: number) => `${value.toFixed(1)}h`,
   }: {
     data: { labels: string[]; values: number[] };
     height?: number;
+    /** Selected duration format; a change recreates the chart with fresh callbacks. */
+    format?: string;
     formatValue?: (value: number) => string;
   } = $props();
 
@@ -32,6 +35,9 @@
   // Create/destroy the chart instance once the canvas is mounted.
   $effect(() => {
     if (!canvasEl) return;
+    // Tooltip/axis callbacks close over formatValue, so recreate the chart when
+    // the selected format changes instead of keeping the old closures.
+    void format;
     const initial = untrack(() => ({
       labels: data.labels,
       values: data.values,
@@ -65,13 +71,19 @@
         },
         scales: {
           x: {
-            ticks: { maxRotation: 45, font: { size: 10 }, color: initial.colors.text },
+            ticks: {
+              maxRotation: 45,
+              autoSkip: true,
+              maxTicksLimit: 10,
+              font: { size: 10 },
+              color: initial.colors.text,
+            },
             grid: { display: false },
           },
           y: {
             beginAtZero: true,
             ticks: {
-              callback: (v) => formatValue(Number(v)),
+              callback: (v) => (Number(v) === 0 ? '0' : formatValue(Number(v))),
               font: { size: 10 },
               color: initial.colors.text,
             },

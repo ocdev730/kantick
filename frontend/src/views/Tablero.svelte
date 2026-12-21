@@ -11,6 +11,7 @@
   } from '../lib/stores/filters.svelte.ts';
   import { getPageSize, setCurrentPage } from '../lib/stores/pagination.svelte.ts';
   import { getSettings, getSettingValue } from '../lib/stores/settings.svelte.ts';
+  import { getTimerRevision } from '../lib/stores/timer.svelte.ts';
   import { toastError, toastSuccess } from '../lib/stores/toasts.svelte.ts';
   import BoardColumn from '../lib/components/board/BoardColumn.svelte';
   import TaskModal from '../lib/components/TaskModal.svelte';
@@ -46,6 +47,16 @@
   let dragOverColumnId = $state<number | null>(null);
   let dropTarget = $state<{ columnId: number; index: number } | null>(null);
   let loadRevision = 0;
+
+  // A timer session confirmed from the global dialog bumps the revision;
+  // reload the board so its totals/daily average stay in sync.
+  let seenTimerRevision = getTimerRevision();
+  $effect(() => {
+    const revision = getTimerRevision();
+    if (revision === seenTimerRevision) return;
+    seenTimerRevision = revision;
+    void loadBoardTasks();
+  });
 
   // Modal state
   let selectedTask = $state<models.BoardTask | null>(null);
@@ -149,10 +160,12 @@
 
   // ---- DnD Handlers ----
 
-  function findTaskLocation(taskId: number): { columnId: number; index: number } | null {
+  function findTaskLocation(
+    taskId: number,
+  ): { columnId: number; index: number; task: models.BoardTask } | null {
     for (const [columnKey, list] of Object.entries(tasksByColumn)) {
       const index = list.findIndex((task) => task.id === taskId);
-      if (index >= 0) return { columnId: Number(columnKey), index };
+      if (index >= 0) return { columnId: Number(columnKey), index, task: list[index] };
     }
     return null;
   }
@@ -198,19 +211,51 @@
     const taskId = draggedTaskId;
     if (taskId == null) return;
     const source = findTaskLocation(taskId);
-    let insertIndex = Math.max(0, pageIndex);
-    // MoveTask inserts among the other siblings (excluding the moved task).
+    // Only the visible page is loaded, so visible indexes are not global
+    // positions under filters/pagination. The active positions are contiguous
+    // (0..n-1) and the backend inserts among the other siblings, so anchor on
+    // the position of the visible neighbour instead of the page offset.
+    const visibleOthers = getColumnTasks(targetColumnId).filter((task) => task.id !== taskId);
+    let adjusted = Math.max(0, pageIndex);
     if (source && source.columnId === targetColumnId && source.index < pageIndex) {
-      insertIndex = pageIndex - 1;
+      adjusted = Math.max(0, pageIndex - 1);
     }
-    const globalPosition = (columnPage(targetColumnId) - 1) * getPageSize() + insertIndex;
+    adjusted = Math.min(adjusted, visibleOthers.length);
+
+    if (visibleOthers.length === 0 && source && source.columnId === targetColumnId) {
+      // The dragged task is the only visible one here: nothing to reorder.
+      draggedTaskId = null;
+      dragOverColumnId = null;
+      dropTarget = null;
+      return;
+    }
+
+    let position: number;
+    if (visibleOthers.length === 0) {
+      position = 0;
+    } else if (adjusted < visibleOthers.length) {
+      const anchor = visibleOthers[adjusted];
+      position =
+        anchor.position -
+        (source && source.columnId === targetColumnId && source.task.position < anchor.position
+          ? 1
+          : 0);
+    } else {
+      const last = visibleOthers[visibleOthers.length - 1];
+      position =
+        last.position +
+        1 -
+        (source && source.columnId === targetColumnId && source.task.position < last.position
+          ? 1
+          : 0);
+    }
 
     draggedTaskId = null;
     dragOverColumnId = null;
     dropTarget = null;
 
     try {
-      await App.MoveTask(taskId, targetColumnId, globalPosition);
+      await App.MoveTask(taskId, targetColumnId, position);
       await loadBoardTasks();
     } catch (err) {
       console.error('Error moving task:', err);
@@ -428,8 +473,8 @@
   {:else}
     <div class="min-h-0 min-w-0 flex-1" aria-busy={refreshing}>
       <div
-        class="scroll-area-x flex h-full min-h-0 gap-4 pb-2"
-        style="justify-content: safe center"
+        class="scroll-area-x grid h-full min-h-0 gap-4 pb-2"
+        style="grid-auto-flow: column; grid-auto-columns: minmax(16rem, 28rem); justify-content: safe center"
       >
         {#if columns.length === 0}
           <div class="flex h-full w-full items-center justify-center px-6">

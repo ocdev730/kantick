@@ -270,7 +270,12 @@
           {t('metrics.hoursPerDay')}
         </h3>
         {#if barChartData().labels.length > 0}
-          <BarChart data={barChartData()} height={220} formatValue={formatHoursValue} />
+          <BarChart
+            data={barChartData()}
+            height={220}
+            format={effectiveFormat}
+            formatValue={formatHoursValue}
+          />
         {:else}
           <p class="py-12 text-center text-sm" style="color: var(--text-muted)">
             {t('metrics.noDataPeriod')}
@@ -284,7 +289,7 @@
           {t('metrics.categoryDistribution')}
         </h3>
         {#if pieChartData().labels.length > 0}
-          <PieChart data={pieChartData()} formatValue={formatHoursValue} />
+          <PieChart data={pieChartData()} format={effectiveFormat} formatValue={formatHoursValue} />
         {:else}
           <p class="py-16 text-center text-sm" style="color: var(--text-muted)">
             {t('metrics.noDataPeriod')}
@@ -297,7 +302,7 @@
     <div class="card p-4">
       <h3 class="mb-3 text-sm font-semibold" style="color: var(--text)">{t('metrics.topTasks')}</h3>
       {#if top5Data().labels.length > 0}
-        <Top5Chart data={top5Data()} formatValue={formatHoursValue} />
+        <Top5Chart data={top5Data()} format={effectiveFormat} formatValue={formatHoursValue} />
       {:else}
         <p class="py-12 text-center text-sm" style="color: var(--text-muted)">
           {t('metrics.noDataPeriod')}

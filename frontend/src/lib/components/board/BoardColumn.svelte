@@ -97,7 +97,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
-  class="flex h-full min-h-0 min-w-[18rem] max-w-[28rem] flex-1 flex-col rounded-xl border transition-colors {hidden
+  class="flex h-full min-h-0 min-w-[16rem] max-w-[28rem] flex-1 flex-col rounded-xl border transition-colors {hidden
     ? 'hidden'
     : ''}"
   style={dragOver

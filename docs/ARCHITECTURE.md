@@ -74,7 +74,7 @@ third_party/
   (`initialFullscreen`, `initialReadOnly`). The pencil icon on the card (`onEdit` in `TaskCard`) opens
   the same modal but editable and not fullscreen. The document's **Edit** button enables the toolbar and
   the metadata; cancelling goes back to read-only and `Escape` closes straight away. Creating from the
-  header opens the normal editable modal; tabs (Editar/Historial/Tiempo) only appear for existing tasks.
+  header opens the normal editable modal; tabs (Tarea/Historial/Tiempo) only appear for existing tasks.
   The **Tiempo** tab lists entries and allows adding, editing and deleting them; duration is read-only.
 - **Time tracking**: `stores/timer.svelte.ts` owns a single in-memory global timer built from active
   segments in Unix milliseconds (pauses excluded). `TaskTimeControls` on cards and in the document

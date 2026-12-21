@@ -31,6 +31,16 @@ describe('errorMessage', () => {
     );
   });
 
+  it('traduce los errores de orden de columnas', () => {
+    setLocale('es');
+    expect(errorMessage('apperr:column_sort_invalid: bad sort')).toBe(
+      'El orden por defecto de la columna no es válido.',
+    );
+    expect(errorMessage('apperr:column_order_invalid: bad order')).toBe(
+      'El orden de las columnas no es válido.',
+    );
+  });
+
   it('deja los errores técnicos sin código tal cual', () => {
     expect(errorMessage('query tasks: database is locked')).toBe('query tasks: database is locked');
   });

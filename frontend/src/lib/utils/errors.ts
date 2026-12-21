@@ -14,6 +14,8 @@ export const ERROR_KEYS: Record<string, MessageKey> = {
   task_duration_negative: 'error.taskDurationNegative',
   task_dates_inverted: 'error.taskDatesInverted',
   column_name_required: 'error.columnNameRequired',
+  column_sort_invalid: 'error.columnSortInvalid',
+  column_order_invalid: 'error.columnOrderInvalid',
   category_name_required: 'error.categoryNameRequired',
   hours_per_day_invalid: 'error.hoursPerDayInvalid',
   theme_invalid: 'error.themeInvalid',

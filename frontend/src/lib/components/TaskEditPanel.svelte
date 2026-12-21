@@ -41,6 +41,14 @@
   } = $props();
 
   let toolbarHost = $state<HTMLDivElement | null>(null);
+  let titleTextarea = $state<HTMLTextAreaElement | null>(null);
+
+  $effect(() => {
+    void title;
+    if (!documentMode || !titleTextarea) return;
+    titleTextarea.style.height = 'auto';
+    titleTextarea.style.height = `${titleTextarea.scrollHeight}px`;
+  });
 </script>
 
 <div
@@ -69,19 +77,27 @@
       >
         {t('task.title')}
       </label>
-      <input
-        id="task-title"
-        type="text"
-        bind:value={title}
-        readonly={readOnly}
-        placeholder={t('task.titlePlaceholder')}
-        class={documentMode
-          ? 'w-full border-0 border-b bg-transparent px-0 pb-2 text-3xl font-bold tracking-tight focus:border-[var(--accent)] focus:outline-none focus:ring-0'
-          : 'input'}
-        style={documentMode
-          ? `color: #111827; border-color: #d1d5db${readOnly ? '; caret-color: transparent' : ''}`
-          : ''}
-      />
+      {#if documentMode}
+        <textarea
+          id="task-title"
+          rows="1"
+          bind:value={title}
+          bind:this={titleTextarea}
+          readonly={readOnly}
+          placeholder={t('task.titlePlaceholder')}
+          class="w-full resize-none overflow-hidden border-0 border-b bg-transparent px-0 pb-2 text-3xl leading-tight font-bold tracking-tight break-words focus:border-[var(--accent)] focus:outline-none focus:ring-0"
+          style={`color: #111827; border-color: #d1d5db${readOnly ? '; caret-color: transparent' : ''}`}
+        ></textarea>
+      {:else}
+        <input
+          id="task-title"
+          type="text"
+          bind:value={title}
+          readonly={readOnly}
+          placeholder={t('task.titlePlaceholder')}
+          class="input"
+        />
+      {/if}
     </div>
 
     <div>

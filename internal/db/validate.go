@@ -53,13 +53,25 @@ func normalizeTask(task *models.Task) error {
 	return nil
 }
 
-func validateColumn(name, color string) (string, string, error) {
+// validColumnSorts are the sort keys tasks_query.go understands for a column.
+var validColumnSorts = map[string]bool{
+	"":            true,
+	"recent":      true,
+	"oldest":      true,
+	"most_hours":  true,
+	"least_hours": true,
+}
+
+func validateColumn(name, color, sortDefault string) (string, string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return "", "", apperr.New(apperr.CodeColumnNameRequired, "column name is required")
 	}
 	if strings.TrimSpace(color) == "" {
 		color = "#6B7280"
+	}
+	if !validColumnSorts[sortDefault] {
+		return "", "", apperr.New(apperr.CodeColumnSortInvalid, "invalid column default sort %q", sortDefault)
 	}
 	return name, color, nil
 }

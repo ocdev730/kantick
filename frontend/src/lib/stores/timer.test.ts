@@ -12,8 +12,10 @@ vi.mock('../../lib/wailsjs/wailsjs/go/main/App', () => ({
 
 import {
   addManualTime,
+  cancelPendingTimer,
   commitPendingTimer,
   elapsedSecondsFor,
+  getPendingTimer,
   isTimerActive,
   isTimerPaused,
   isTimerRunning,
@@ -144,6 +146,69 @@ describe('timer store', () => {
     expect(isTimerActive(1)).toBe(false);
     expect(isTimerRunning(2)).toBe(true);
     expect(elapsedSecondsFor(2)).toBe(0);
+  });
+
+  it('keeps the previous timer active and does not start the new one when saving fails', async () => {
+    saveTimerSession.mockRejectedValueOnce(new Error('boom'));
+    await startTimer(1, 'Tarea 1');
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    await startTimer(2, 'Tarea 2');
+
+    expect(saveTimerSession).toHaveBeenCalledWith(1, [
+      expect.objectContaining({
+        started_at_ms: Date.parse('2026-01-01T10:00:00Z'),
+        ended_at_ms: Date.parse('2026-01-01T10:00:30Z'),
+      }),
+    ]);
+    expect(isTimerActive(1)).toBe(true);
+    expect(isTimerRunning(1)).toBe(true);
+    expect(isTimerActive(2)).toBe(false);
+    expect(elapsedSecondsFor(1)).toBe(30);
+    expect(getToasts().some((toast) => toast.type === 'error')).toBe(true);
+  });
+
+  it('keeps the timer active when the stop preview fails', async () => {
+    previewTimerSession.mockRejectedValueOnce(new Error('boom'));
+    await startTimer(1, 'Tarea 1');
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    const pending = await stopTimerForConfirmation();
+
+    expect(pending).toBeNull();
+    expect(isTimerActive(1)).toBe(true);
+    expect(isTimerRunning(1)).toBe(true);
+    expect(elapsedSecondsFor(1)).toBe(30);
+    expect(getToasts().some((toast) => toast.type === 'error')).toBe(true);
+  });
+
+  it('exposes the pending timer and cancels it without saving', async () => {
+    previewTimerSession.mockResolvedValueOnce({ total_ms: 60_000, total_seconds: 60, days: [] });
+    await startTimer(1, 'Tarea 1');
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    const pending = await stopTimerForConfirmation();
+    expect(pending).not.toBeNull();
+    expect(getPendingTimer()).toEqual(pending);
+
+    cancelPendingTimer();
+    expect(getPendingTimer()).toBeNull();
+    expect(saveTimerSession).not.toHaveBeenCalled();
+  });
+
+  it('clears the pending timer after a successful commit and keeps it on failure', async () => {
+    previewTimerSession.mockResolvedValueOnce({ total_ms: 60_000, total_seconds: 60, days: [] });
+    await startTimer(1, 'Tarea 1');
+    await vi.advanceTimersByTimeAsync(60_000);
+    const pending = await stopTimerForConfirmation();
+
+    saveTimerSession.mockRejectedValueOnce(new Error('boom'));
+    expect(await commitPendingTimer(pending!)).toBe(false);
+    expect(getPendingTimer()).toEqual(pending);
+
+    saveTimerSession.mockResolvedValueOnce([{ id: 1 }]);
+    expect(await commitPendingTimer(pending!)).toBe(true);
+    expect(getPendingTimer()).toBeNull();
   });
 
   it('discards sessions shorter than one second without asking for confirmation', async () => {

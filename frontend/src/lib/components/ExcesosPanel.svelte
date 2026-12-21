@@ -47,7 +47,7 @@
       </span>
     </div>
     <p class="mt-1 text-xs" style="color: var(--text-secondary)">
-      {t('excess.limit', { hours: formatValue(hoursPerDay) })}
+      {t('excess.limit', { hours: hoursPerDay })}
     </p>
   </div>
 

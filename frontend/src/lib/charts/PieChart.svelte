@@ -10,14 +10,21 @@
   } from 'chart.js';
   import { getTheme, getThemeRevision } from '../stores/theme.svelte.ts';
   import { getChartThemeColors } from './chartTheme';
+  import { truncateText } from '../utils/text';
 
   Chart.register(DoughnutController, ArcElement, Tooltip, Legend);
 
+  // Longest category name that still fits the legend next to the doughnut.
+  const MAX_LEGEND_CHARS = 28;
+
   let {
     data,
+    format = '',
     formatValue = (value: number) => `${value.toFixed(1)}h`,
   }: {
     data: { labels: string[]; values: number[]; colors: string[] };
+    /** Selected duration format; a change recreates the chart with fresh callbacks. */
+    format?: string;
     formatValue?: (value: number) => string;
   } = $props();
 
@@ -43,6 +50,9 @@
 
   $effect(() => {
     if (!canvasEl) return;
+    // The tooltip callback closes over formatValue: recreate the chart when the
+    // selected format changes so it stops using the old closure.
+    void format;
     const initial = untrack(() => ({
       labels: data.labels,
       values: data.values,
@@ -74,6 +84,26 @@
               padding: 12,
               font: { size: 11 },
               color: initial.theme.text,
+              // Shorten the legend text only: data.labels stays complete so the
+              // tooltip still shows the full category name.
+              generateLabels: (chart) => {
+                const labels = chart.data.labels ?? [];
+                if (labels.length === 0 || chart.data.datasets.length === 0) return [];
+                const meta = chart.getDatasetMeta(0);
+                const fontColor = chart.legend?.options.labels.color ?? initial.theme.text;
+                return labels.map((label, i) => {
+                  const style = meta.controller.getStyle(i, false);
+                  return {
+                    text: truncateText(String(label), MAX_LEGEND_CHARS),
+                    fillStyle: style.backgroundColor,
+                    strokeStyle: style.borderColor,
+                    fontColor,
+                    lineWidth: style.borderWidth,
+                    hidden: !chart.getDataVisibility(i),
+                    index: i,
+                  };
+                });
+              },
             },
           },
           tooltip: {

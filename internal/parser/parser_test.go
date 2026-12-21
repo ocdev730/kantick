@@ -30,6 +30,8 @@ func TestParseDuration(t *testing.T) {
 		{"zero days", "0d", 0, false},
 		{"large value", "100h", 360000, false},
 		{"large days", "30d", 864000, false},
+		{"overflow hours", "999999999999h", 0, true},
+		{"overflow days", "9999999999d", 0, true},
 
 		// Whitespace tolerance
 		{"leading spaces", "  2h", 7200, false},

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"task-todo/internal/apperr"
 	"task-todo/internal/models"
@@ -39,6 +40,11 @@ func (d *DB) GetTaskStats(dateFrom, dateTo string, includeBacklog bool) (models.
 	}
 	if to.Before(from) {
 		return resp, apperr.New(apperr.CodeDateRangeInvalid, "to date cannot be before from date")
+	}
+	// The daily breakdown materializes every day of the range, so cap it to
+	// avoid building thousands of entries for a typo (10 years is plenty).
+	if int(to.Sub(from)/(24*time.Hour))+1 > 3660 {
+		return resp, apperr.New(apperr.CodeDateRangeInvalid, "date range cannot exceed 3660 days")
 	}
 
 	where := "t.archived = 0 AND te.work_date >= ? AND te.work_date <= ?"

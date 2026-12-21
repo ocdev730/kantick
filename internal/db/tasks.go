@@ -19,11 +19,17 @@ func taskNotFound(id int64) error {
 func createTaskTx(tx *sql.Tx, task models.Task) (models.Task, error) {
 	task.InBacklog = task.ColumnID == nil
 
+	if err := checkTaskReferences(tx, task.ColumnID, task.CategoryID); err != nil {
+		return models.Task{}, err
+	}
+
 	// Set default position to max+1 for the column (backlog tasks stay at 0).
+	// Only active tasks count: archived ones keep their position and must not
+	// create gaps in the board order.
 	if task.ColumnID != nil {
 		var maxPos int
 		err := tx.QueryRow(
-			"SELECT COALESCE(MAX(position), -1) FROM tasks WHERE column_id = ?", *task.ColumnID,
+			"SELECT COALESCE(MAX(position), -1) FROM tasks WHERE column_id = ? AND archived = 0", *task.ColumnID,
 		).Scan(&maxPos)
 		if err != nil {
 			return models.Task{}, fmt.Errorf("get max position: %w", err)
@@ -115,6 +121,9 @@ func (d *DB) UpdateTask(id int64, task models.Task) error {
 	newCategoryName := d.categoryName(task.CategoryID)
 
 	return d.withTx(func(tx *sql.Tx) error {
+		if err := checkTaskReferences(tx, task.ColumnID, task.CategoryID); err != nil {
+			return err
+		}
 		// Editing fields in place keeps the manual order; changing columns appends
 		// the task to the target column (or moves it to the backlog position 0).
 		newPos := old.Position
@@ -123,7 +132,7 @@ func (d *DB) UpdateTask(id int64, task models.Task) error {
 			if task.ColumnID != nil {
 				var maxPos int
 				if err := tx.QueryRow(
-					"SELECT COALESCE(MAX(position), -1) FROM tasks WHERE column_id = ?", *task.ColumnID,
+					"SELECT COALESCE(MAX(position), -1) FROM tasks WHERE column_id = ? AND archived = 0", *task.ColumnID,
 				).Scan(&maxPos); err != nil {
 					return fmt.Errorf("get max position: %w", err)
 				}
@@ -154,7 +163,7 @@ func (d *DB) UpdateTask(id int64, task models.Task) error {
 		// Renumber the old column inside the same transaction so positions stay
 		// contiguous even if logging fails and the update rolls back.
 		if columnChanged && old.ColumnID != nil {
-			ids, err := columnTaskIDs(tx, *old.ColumnID)
+			ids, err := activeColumnTaskIDs(tx, *old.ColumnID)
 			if err != nil {
 				return err
 			}
@@ -202,26 +211,51 @@ func (d *DB) UpdateTask(id int64, task models.Task) error {
 	})
 }
 
-// DeleteTask removes a task by ID. Its audit entries are removed by the
-// task_changes foreign key cascade, so there is no point logging the delete.
+// DeleteTask removes a task by ID and renumbers the remaining active tasks of
+// its column. Its audit entries are removed by the task_changes foreign key
+// cascade, so there is no point logging the delete.
 func (d *DB) DeleteTask(id int64) error {
-	result, err := d.conn.Exec("DELETE FROM tasks WHERE id=?", id)
-	if err != nil {
-		return fmt.Errorf("delete task %d: %w", id, err)
-	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("delete task %d rows affected: %w", id, err)
-	}
-	if affected == 0 {
-		return taskNotFound(id)
-	}
-	return nil
+	return d.withTx(func(tx *sql.Tx) error {
+		var columnID sql.NullInt64
+		err := tx.QueryRow("SELECT column_id FROM tasks WHERE id=?", id).Scan(&columnID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return taskNotFound(id)
+		}
+		if err != nil {
+			return fmt.Errorf("get task %d: %w", id, err)
+		}
+		if _, err := tx.Exec("DELETE FROM tasks WHERE id=?", id); err != nil {
+			return fmt.Errorf("delete task %d: %w", id, err)
+		}
+		if columnID.Valid {
+			ids, err := activeColumnTaskIDs(tx, columnID.Int64)
+			if err != nil {
+				return err
+			}
+			if err := renumberIDs(tx, ids); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // ArchiveTask sets a task's archived flag to true and logs the audit entry.
+// Archiving an already archived task is a no-op (no duplicate audit entry).
 func (d *DB) ArchiveTask(id int64) error {
 	return d.withTx(func(tx *sql.Tx) error {
+		var archived bool
+		var columnID sql.NullInt64
+		err := tx.QueryRow("SELECT archived, column_id FROM tasks WHERE id=?", id).Scan(&archived, &columnID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return taskNotFound(id)
+		}
+		if err != nil {
+			return fmt.Errorf("get task %d: %w", id, err)
+		}
+		if archived {
+			return nil
+		}
 		result, err := tx.Exec("UPDATE tasks SET archived=1, updated_at=datetime('now') WHERE id=?", id)
 		if err != nil {
 			return fmt.Errorf("archive task %d: %w", id, err)
@@ -233,23 +267,59 @@ func (d *DB) ArchiveTask(id int64) error {
 		if affected == 0 {
 			return taskNotFound(id)
 		}
+		// The archived task keeps its position; the remaining active tasks are
+		// renumbered so the board order stays contiguous (0..n-1).
+		if columnID.Valid {
+			ids, err := activeColumnTaskIDs(tx, columnID.Int64)
+			if err != nil {
+				return err
+			}
+			if err := renumberIDs(tx, ids); err != nil {
+				return err
+			}
+		}
 		return logChange(tx, id, "archive", "", "", "")
 	})
 }
 
 // UnarchiveTask restores an archived task to the active lists and logs it.
+// Unarchiving an active task is a no-op (no duplicate audit entry).
 func (d *DB) UnarchiveTask(id int64) error {
 	return d.withTx(func(tx *sql.Tx) error {
-		result, err := tx.Exec("UPDATE tasks SET archived=0, updated_at=datetime('now') WHERE id=?", id)
-		if err != nil {
-			return fmt.Errorf("unarchive task %d: %w", id, err)
-		}
-		affected, err := result.RowsAffected()
-		if err != nil {
-			return fmt.Errorf("unarchive task %d rows affected: %w", id, err)
-		}
-		if affected == 0 {
+		var archived bool
+		var columnID sql.NullInt64
+		err := tx.QueryRow("SELECT archived, column_id FROM tasks WHERE id=?", id).Scan(&archived, &columnID)
+		if errors.Is(err, sql.ErrNoRows) {
 			return taskNotFound(id)
+		}
+		if err != nil {
+			return fmt.Errorf("get task %d: %w", id, err)
+		}
+		if !archived {
+			return nil
+		}
+		if columnID.Valid {
+			// Board tasks rejoin at the end of the active order so positions stay
+			// contiguous; backlog tasks keep their current position.
+			var nextPos int
+			if err := tx.QueryRow(
+				"SELECT COALESCE(MAX(position), -1) + 1 FROM tasks WHERE column_id=? AND archived=0",
+				columnID.Int64,
+			).Scan(&nextPos); err != nil {
+				return fmt.Errorf("get max position: %w", err)
+			}
+			if _, err := tx.Exec(
+				"UPDATE tasks SET archived=0, position=?, updated_at=datetime('now') WHERE id=?",
+				nextPos, id,
+			); err != nil {
+				return fmt.Errorf("unarchive task %d: %w", id, err)
+			}
+		} else {
+			if _, err := tx.Exec(
+				"UPDATE tasks SET archived=0, updated_at=datetime('now') WHERE id=?", id,
+			); err != nil {
+				return fmt.Errorf("unarchive task %d: %w", id, err)
+			}
 		}
 		return logChange(tx, id, "unarchive", "", "", "")
 	})
@@ -273,6 +343,11 @@ func (d *DB) DuplicateTask(id int64) (models.Task, error) {
 	}
 
 	original.Title = "Copia de " + original.Title
+	// A copy of an archived task starts active: archived is a state of the
+	// original, not part of its content.
+	if original.Archived {
+		original.Archived = false
+	}
 
 	var dup models.Task
 	err = d.withTx(func(tx *sql.Tx) error {
@@ -330,7 +405,7 @@ func (d *DB) MoveTask(id int64, targetColumnID *int64, position int) error {
 	return d.withTx(func(tx *sql.Tx) error {
 		newPosition := 0
 		if targetColumnID != nil {
-			ids, err := columnTaskIDs(tx, *targetColumnID)
+			ids, err := activeColumnTaskIDs(tx, *targetColumnID)
 			if err != nil {
 				return err
 			}
@@ -374,7 +449,7 @@ func (d *DB) MoveTask(id int64, targetColumnID *int64, position int) error {
 
 		// Renumber the old column after the task left it (fills the gap).
 		if oldColumnID.Valid && (targetColumnID == nil || oldColumnID.Int64 != *targetColumnID) {
-			ids, err := columnTaskIDs(tx, oldColumnID.Int64)
+			ids, err := activeColumnTaskIDs(tx, oldColumnID.Int64)
 			if err != nil {
 				return err
 			}
@@ -412,9 +487,22 @@ func sameColumn(a, b *int64) bool {
 }
 
 func columnTaskIDs(tx *sql.Tx, columnID int64) ([]int64, error) {
-	rows, err := tx.Query(
-		"SELECT id FROM tasks WHERE column_id=? ORDER BY position ASC, id ASC", columnID,
-	)
+	return columnTaskIDsWhere(tx, columnID, false)
+}
+
+// activeColumnTaskIDs lists only non-archived tasks: the board shows active
+// tasks, so move indexes must be relative to them (archived tasks keep their
+// position untouched).
+func activeColumnTaskIDs(tx *sql.Tx, columnID int64) ([]int64, error) {
+	return columnTaskIDsWhere(tx, columnID, true)
+}
+
+func columnTaskIDsWhere(tx *sql.Tx, columnID int64, onlyActive bool) ([]int64, error) {
+	query := "SELECT id FROM tasks WHERE column_id=? ORDER BY position ASC, id ASC"
+	if onlyActive {
+		query = "SELECT id FROM tasks WHERE column_id=? AND archived=0 ORDER BY position ASC, id ASC"
+	}
+	rows, err := tx.Query(query, columnID)
 	if err != nil {
 		return nil, fmt.Errorf("list column tasks: %w", err)
 	}
@@ -456,4 +544,28 @@ func (d *DB) categoryName(id int64) string {
 		return ""
 	}
 	return name
+}
+
+// checkTaskReferences verifies that the task's column and category exist,
+// returning a coded not_found error instead of a raw foreign key failure.
+func checkTaskReferences(tx *sql.Tx, columnID *int64, categoryID int64) error {
+	if columnID != nil {
+		var exists int
+		err := tx.QueryRow("SELECT 1 FROM columns WHERE id=?", *columnID).Scan(&exists)
+		if errors.Is(err, sql.ErrNoRows) {
+			return apperr.New(apperr.CodeNotFound, "column %d not found", *columnID)
+		}
+		if err != nil {
+			return fmt.Errorf("check column %d: %w", *columnID, err)
+		}
+	}
+	var exists int
+	err := tx.QueryRow("SELECT 1 FROM categories WHERE id=?", categoryID).Scan(&exists)
+	if errors.Is(err, sql.ErrNoRows) {
+		return apperr.New(apperr.CodeNotFound, "category %d not found", categoryID)
+	}
+	if err != nil {
+		return fmt.Errorf("check category %d: %w", categoryID, err)
+	}
+	return nil
 }

@@ -10,12 +10,12 @@
     'bottom-right' | 'bottom-left' | 'bottom-center' | 'top-right' | 'top-left' | 'top-center';
 
   const positionClasses: Record<ToastPosition, string> = {
-    'bottom-right': 'bottom-6 right-6 items-end',
-    'bottom-left': 'bottom-6 left-6 items-start',
-    'bottom-center': 'bottom-6 left-1/2 -translate-x-1/2 items-center',
-    'top-right': 'top-6 right-6 items-end',
-    'top-left': 'top-6 left-6 items-start',
-    'top-center': 'top-6 left-1/2 -translate-x-1/2 items-center',
+    'bottom-right': 'bottom-[5rem] right-6 items-end',
+    'bottom-left': 'bottom-[5rem] left-6 items-start',
+    'bottom-center': 'bottom-[5rem] left-1/2 -translate-x-1/2 items-center',
+    'top-right': 'top-[5.5rem] right-6 items-end',
+    'top-left': 'top-[5.5rem] left-6 items-start',
+    'top-center': 'top-[5.5rem] left-1/2 -translate-x-1/2 items-center',
   };
 
   function resolveToastPosition(value: string | undefined): ToastPosition {

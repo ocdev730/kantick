@@ -1,7 +1,6 @@
 <script lang="ts">
   import { models } from '../../lib/wailsjs/wailsjs/go/models';
   import Badge from '../ui/Badge.svelte';
-  import Button from '../ui/Button.svelte';
   import IconButton from '../ui/IconButton.svelte';
   import TaskTimeControls from './TaskTimeControls.svelte';
   import { t } from '../i18n/index.svelte.ts';
@@ -10,6 +9,7 @@
 
   let {
     task,
+    taskTitle = '',
     readOnly = false,
     documentMode = false,
     dirty = false,
@@ -18,11 +18,11 @@
     formTotalSeconds = 0,
     onTimeChanged = () => {},
     onTabChange = (_tab: Tab) => {},
-    onStartEditing = () => {},
     onToggleFullscreen = () => {},
     onRequestClose = () => {},
   }: {
     task?: models.BoardTask | null;
+    taskTitle?: string;
     readOnly?: boolean;
     documentMode?: boolean;
     dirty?: boolean;
@@ -31,7 +31,6 @@
     formTotalSeconds?: number;
     onTimeChanged?: () => void;
     onTabChange?: (tab: Tab) => void;
-    onStartEditing?: () => void;
     onToggleFullscreen?: () => void;
     onRequestClose?: () => void;
   } = $props();
@@ -49,8 +48,13 @@
   style="border-color: var(--border)"
 >
   <div class="flex min-w-0 items-center gap-2">
-    <h2 id="task-modal-title" class="truncate text-base font-semibold" style="color: var(--text)">
-      {task ? task.title : t('task.new')}
+    <h2
+      id="task-modal-title"
+      class="{documentMode ? 'break-words' : 'truncate'} text-base font-semibold"
+      style="color: var(--text)"
+      title={task ? taskTitle || task.title : undefined}
+    >
+      {!task ? t('task.new') : taskTitle || task.title}
     </h2>
     {#if readOnly}
       <Badge variant="neutral">{t('task.readOnly')}</Badge>
@@ -72,11 +76,7 @@
         onChanged={onTimeChanged}
       />
     {/if}
-    {#if readOnly}
-      <Button variant="primary" size="sm" icon="pencil" onclick={onStartEditing}>
-        {t('common.edit')}
-      </Button>
-    {:else if task}
+    {#if task}
       <IconButton
         icon={documentMode ? 'minimize' : 'maximize'}
         label={documentMode ? t('task.exitFullscreen') : t('task.fullscreen')}
@@ -84,9 +84,7 @@
         onclick={onToggleFullscreen}
       />
     {/if}
-    {#if !documentMode}
-      <IconButton icon="x" label={t('common.close')} onclick={onRequestClose} />
-    {/if}
+    <IconButton icon="x" label={t('common.close')} onclick={onRequestClose} />
   </div>
 </div>
 

@@ -1,8 +1,10 @@
 package db
 
 import (
+	"errors"
 	"testing"
 
+	"task-todo/internal/apperr"
 	"task-todo/internal/models"
 )
 
@@ -197,6 +199,39 @@ func TestGetColumns_OrderByPosition(t *testing.T) {
 		if cols[i].Position <= cols[i-1].Position {
 			t.Errorf("columns not in position order: cols[%d].Position=%d <= cols[%d].Position=%d",
 				i, cols[i].Position, i-1, cols[i-1].Position)
+		}
+	}
+}
+
+func TestCreateColumn_RejectsInvalidSort(t *testing.T) {
+	d := setupTestDB(t)
+	wantErr := apperr.New(apperr.CodeColumnSortInvalid, "")
+
+	if _, err := d.CreateColumn("Col", "#fff", "bogus"); !errors.Is(err, wantErr) {
+		t.Errorf("CreateColumn invalid sort error = %v, want column_sort_invalid", err)
+	}
+	if err := d.UpdateColumn(1, "Pendiente", "#EF4444", "bogus"); !errors.Is(err, wantErr) {
+		t.Errorf("UpdateColumn invalid sort error = %v, want column_sort_invalid", err)
+	}
+}
+
+func TestReorderColumns_RejectsInvalidOrders(t *testing.T) {
+	d := setupTestDB(t)
+	wantErr := apperr.New(apperr.CodeColumnOrderInvalid, "")
+
+	for _, ids := range [][]int64{{1, 1, 2}, {1, 2}, {1, 2, 3, 99}} {
+		if err := d.ReorderColumns(ids); !errors.Is(err, wantErr) {
+			t.Errorf("ReorderColumns(%v) error = %v, want column_order_invalid", ids, err)
+		}
+	}
+
+	cols, err := d.GetColumns()
+	if err != nil {
+		t.Fatalf("GetColumns: %v", err)
+	}
+	for i, c := range cols {
+		if c.ID != int64(i+1) || c.Position != i {
+			t.Errorf("column %d = {id:%d pos:%d}, want {id:%d pos:%d} (unchanged)", i, c.ID, c.Position, i+1, i)
 		}
 	}
 }

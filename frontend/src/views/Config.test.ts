@@ -14,8 +14,7 @@ vi.mock('../lib/wailsjs/wailsjs/go/main/App', () => ({
   DeleteColumn: vi.fn(async () => undefined),
   GetLicenses: vi.fn(async () => ({
     app: 'MIT License\n\nCopyright (c) 2026 KanTick',
-    third_party:
-      '# Third-Party Notices\n\n## Vendored source code\n\n- **go-webview2** — MIT',
+    third_party: '# Third-Party Notices\n\n## Vendored source code\n\n- **go-webview2** — MIT',
   })),
 }));
 

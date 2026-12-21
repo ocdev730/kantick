@@ -15,6 +15,8 @@ const (
 	CodeTaskDurationNegative  Code = "task_duration_negative"
 	CodeTaskDatesInverted     Code = "task_dates_inverted"
 	CodeColumnNameRequired    Code = "column_name_required"
+	CodeColumnSortInvalid     Code = "column_sort_invalid"
+	CodeColumnOrderInvalid    Code = "column_order_invalid"
 	CodeCategoryNameRequired  Code = "category_name_required"
 	CodeHoursPerDayInvalid    Code = "hours_per_day_invalid"
 	CodeThemeInvalid          Code = "theme_invalid"

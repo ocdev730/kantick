@@ -280,6 +280,40 @@ describe('Tablero', () => {
     await waitFor(() => expect(mocked.MoveTask).toHaveBeenCalledWith(1, 2, 0));
   });
 
+  it('usa la posición global de la tarea ancla al soltar en una columna paginada', async () => {
+    setPageSize(2);
+    const t1 = makeTask(1, 'Tarea 1', 1);
+    t1.position = 0;
+    const t2 = makeTask(2, 'Tarea 2', 1);
+    t2.position = 1;
+    const t3 = makeTask(3, 'Tarea 3', 1);
+    t3.position = 5;
+    const t4 = makeTask(4, 'Tarea 4', 1);
+    t4.position = 7;
+    boardData = { 1: { tasks: [t1, t2, t3, t4], total: 4 } };
+    render(Tablero);
+    await screen.findByText('1-2 de 4');
+    await fireEvent.click(screen.getByLabelText('Página siguiente Pendiente'));
+    expect(await screen.findByText('3-4 de 4')).toBeTruthy();
+
+    const openButton = screen.getByLabelText('Abrir tarea Tarea 3');
+    const draggable = openButton.closest('[draggable="true"]') as HTMLElement;
+    const dataTransfer = {
+      effectAllowed: '',
+      dropEffect: '',
+      setData: vi.fn(),
+      getData: vi.fn(),
+    };
+    await fireEvent.dragStart(draggable, { dataTransfer });
+    const target = screen.getByRole('heading', { name: 'Pendiente' });
+    await fireEvent.dragOver(target, { dataTransfer });
+    await fireEvent.drop(target, { dataTransfer });
+
+    // The visible index would give (2-1)*2+1 = 3; anchoring on Tarea 4 (position
+    // 7) and discounting the dragged task gives its real global position 7.
+    await waitFor(() => expect(mocked.MoveTask).toHaveBeenCalledWith(3, 1, 7));
+  });
+
   it('agrega tiempo rápido desde la tarjeta', async () => {
     boardData = { 1: { tasks: [makeTask(1, 'Tarea 1', 1)], total: 1 } };
     render(Tablero);

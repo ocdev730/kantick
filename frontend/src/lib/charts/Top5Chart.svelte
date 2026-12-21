@@ -12,15 +12,22 @@
   } from 'chart.js';
   import { getTheme, getThemeRevision } from '../stores/theme.svelte.ts';
   import { getChartThemeColors, withAlpha } from './chartTheme';
+  import { truncateText } from '../utils/text';
   import { t } from '../i18n/index.svelte.ts';
 
   Chart.register(BarController, BarElement, CategoryScale, LinearScale, Tooltip, Legend);
 
+  // Long task titles are shortened on the axis; the tooltip keeps them whole.
+  const MAX_LABEL_CHARS = 45;
+
   let {
     data,
+    format = '',
     formatValue = (value: number) => `${value.toFixed(1)}h`,
   }: {
     data: { labels: string[]; values: number[] };
+    /** Selected duration format; a change recreates the chart with fresh callbacks. */
+    format?: string;
     formatValue?: (value: number) => string;
   } = $props();
 
@@ -29,6 +36,9 @@
 
   $effect(() => {
     if (!canvasEl) return;
+    // Axis and tooltip callbacks close over formatValue: recreate the chart
+    // when the selected format changes so they stop using the old closure.
+    void format;
     const initial = untrack(() => ({
       labels: data.labels,
       values: data.values,
@@ -65,14 +75,20 @@
           x: {
             beginAtZero: true,
             ticks: {
-              callback: (v) => formatValue(Number(v)),
+              callback: (v) => (Number(v) === 0 ? '0' : formatValue(Number(v))),
               font: { size: 10 },
               color: initial.theme.text,
             },
             grid: { color: initial.theme.grid },
           },
           y: {
-            ticks: { font: { size: 10 }, color: initial.theme.text },
+            ticks: {
+              font: { size: 10 },
+              color: initial.theme.text,
+              callback: function (value) {
+                return truncateText(this.getLabelForValue(Number(value)), MAX_LABEL_CHARS);
+              },
+            },
             grid: { display: false },
           },
         },

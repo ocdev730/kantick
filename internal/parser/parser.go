@@ -1,12 +1,17 @@
 package parser
 
 import (
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
 
 	"task-todo/internal/apperr"
 )
+
+// maxDurationSeconds caps parsed durations (about 68 years) so the int
+// arithmetic below can never overflow, whatever the platform int size.
+const maxDurationSeconds = math.MaxInt32
 
 // tokenPattern matches an optional decimal number plus a unit suffix (d, h, m, min).
 var tokenPattern = regexp.MustCompile(`^(\d+(?:\.\d+)?)(d|h|m(?:in)?)$`)
@@ -32,6 +37,9 @@ func ParseDuration(input string) (int, error) {
 		if err != nil {
 			return 0, err
 		}
+		if n > maxDurationSeconds-total {
+			return 0, apperr.New(apperr.CodeDurationNumberInvalid, "duration %q is out of range", input)
+		}
 		total += n
 	}
 
@@ -56,12 +64,21 @@ func parseToken(token string) (int, error) {
 
 	switch unit {
 	case "d":
-		return int(value * 28800), nil // 1 day = 8 hours
+		return secondsFromValue(value * 28800) // 1 day = 8 hours
 	case "h":
-		return int(value * 3600), nil
+		return secondsFromValue(value * 3600)
 	case "m", "min":
-		return int(value * 60), nil
+		return secondsFromValue(value * 60)
 	default:
 		return 0, apperr.New(apperr.CodeDurationUnitInvalid, "unknown duration unit %q", unit)
 	}
+}
+
+// secondsFromValue converts a float number of seconds to int, rejecting values
+// that would overflow or exceed the documented maximum.
+func secondsFromValue(value float64) (int, error) {
+	if math.IsInf(value, 0) || math.IsNaN(value) || value > maxDurationSeconds {
+		return 0, apperr.New(apperr.CodeDurationNumberInvalid, "duration value %v is out of range", value)
+	}
+	return int(value), nil
 }
