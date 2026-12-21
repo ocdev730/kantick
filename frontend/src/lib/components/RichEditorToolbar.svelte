@@ -17,12 +17,14 @@
     disabled = false,
     centered = false,
     outlines = false,
+    roundedTop = false,
     actions = EMPTY_TOOLBAR_ACTIONS,
   }: {
     toolbarState?: ToolbarState | null;
     disabled?: boolean;
     centered?: boolean;
     outlines?: boolean;
+    roundedTop?: boolean;
     actions?: ToolbarActions;
   } = $props();
 
@@ -81,7 +83,7 @@
 <div
   class="rich-toolbar sticky top-0 z-10 flex w-full flex-wrap items-center gap-1 border-b px-2 py-1.5 {centered
     ? 'justify-center'
-    : ''}"
+    : ''} {roundedTop ? 'rounded-t-md' : ''}"
   style="border-color: var(--border); background: color-mix(in srgb, var(--bg-subtle) 92%, transparent); color: var(--text); backdrop-filter: blur(6px)"
   role="toolbar"
   aria-label={t('editor.toolbar')}

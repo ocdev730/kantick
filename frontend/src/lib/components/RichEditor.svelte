@@ -946,7 +946,7 @@
   bind:this={rootEl}
   class="{variant === 'document'
     ? 'rich-editor rich-editor-document w-full'
-    : 'rich-editor w-full rounded-md border text-sm focus-within:border-transparent focus-within:ring-2'} {readonly
+    : 'rich-editor w-full overflow-hidden rounded-md border text-sm focus-within:border-transparent focus-within:ring-2'} {readonly
     ? 'rich-editor-readonly'
     : ''} {showNodeOutlines ? 'show-node-outlines' : ''}"
   style={variant === 'document'
@@ -980,6 +980,7 @@
           {toolbarState}
           disabled={toolbarDisabled}
           centered={variant === 'document'}
+          roundedTop={variant === 'compact'}
           outlines={showNodeOutlines}
           actions={toolbarActions}
         />
