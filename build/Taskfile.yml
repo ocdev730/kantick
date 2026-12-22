@@ -24,10 +24,13 @@ tasks:
     generates:
       - node_modules
     preconditions:
-      - sh: npm version
-        msg: "Looks like npm isn't installed. Npm is part of the Node installer: https://nodejs.org/en/download/"
+      - sh: node --version
+        msg: "Looks like Node.js isn't installed. Node.js includes npm: https://nodejs.org/en/download/"
     cmds:
-      - npm install
+      - cmd: npm install
+        platforms: [linux, darwin]
+      - cmd: cmd /c npm install
+        platforms: [windows]
 
   install:frontend:deps:bun:
     dir: frontend
@@ -111,7 +114,10 @@ tasks:
   frontend:run:npm:
     dir: frontend
     cmds:
-      - npm run {{.SCRIPT}} -q
+      - cmd: npm run {{.SCRIPT}} -q
+        platforms: [linux, darwin]
+      - cmd: cmd /c npm run {{.SCRIPT}} -q
+        platforms: [windows]
     vars:
       SCRIPT: "{{.SCRIPT}}"
 
@@ -199,7 +205,7 @@ tasks:
     generates:
       - "windows/icon.ico"
     cmds:
-      - wails3 generate icons -input appicon.png -windowsfilename windows/icon.ico
+      - wails3 generate icons -input appicon.png -macfilename= -windowsfilename windows/icon.ico
 
   dev:frontend:
     summary: Runs the frontend in development mode
@@ -211,7 +217,10 @@ tasks:
   frontend:dev:npm:
     dir: frontend
     cmds:
-      - npm run dev -- --port {{.VITE_PORT}} --strictPort
+      - cmd: npm run dev -- --port {{.VITE_PORT}} --strictPort
+        platforms: [linux, darwin]
+      - cmd: cmd /c npm run dev -- --port {{.VITE_PORT}} --strictPort
+        platforms: [windows]
 
   frontend:dev:yarn:
     dir: frontend
