@@ -6,8 +6,8 @@ Comment=Kanban task manager with time tracking
 Exec=/usr/local/bin/KanTick %u
 Terminal=false
 Type=Application
-Icon=KanTick
+Icon=com.kantick.app
 Categories=Utility;
-StartupWMClass=KanTick
+StartupWMClass=com.kantick.app
 
  

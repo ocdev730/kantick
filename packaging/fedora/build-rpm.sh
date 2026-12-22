@@ -40,9 +40,9 @@ rm -rf "$TOPDIR"
 mkdir -p "$TOPDIR"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
 
 install -m 0755 "$BIN" "$TOPDIR/SOURCES/KanTick"
-install -m 0644 packaging/linux/KanTick.desktop "$TOPDIR/SOURCES/KanTick.desktop"
-install -m 0644 docs/icono.svg "$TOPDIR/SOURCES/KanTick.svg"
-install -m 0644 build/appicon.png "$TOPDIR/SOURCES/KanTick.png"
+install -m 0644 packaging/linux/com.kantick.app.desktop "$TOPDIR/SOURCES/com.kantick.app.desktop"
+install -m 0644 docs/icono.svg "$TOPDIR/SOURCES/com.kantick.app.svg"
+install -m 0644 build/appicon.png "$TOPDIR/SOURCES/com.kantick.app.png"
 install -m 0644 LICENSE "$TOPDIR/SOURCES/LICENSE"
 install -m 0644 THIRD_PARTY_NOTICES.md "$TOPDIR/SOURCES/THIRD_PARTY_NOTICES.md"
 install -m 0644 packaging/fedora/kantick.spec "$TOPDIR/SPECS/kantick.spec"

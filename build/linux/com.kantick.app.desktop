@@ -2,7 +2,7 @@
 Type=Application
 Name=KanTick
 Exec=KanTick
-Icon=KanTick
+Icon=com.kantick.app
 Categories=Development;
 Terminal=false
 Keywords=wails

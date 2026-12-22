@@ -46,9 +46,9 @@ mkdir -p "$PKG/DEBIAN" \
   "$PKG/usr/share/doc/kantick"
 
 install -m 0755 "$BIN" "$PKG/usr/bin/KanTick"
-install -m 0644 packaging/linux/KanTick.desktop "$PKG/usr/share/applications/KanTick.desktop"
-install -m 0644 docs/icono.svg "$PKG/usr/share/icons/hicolor/scalable/apps/KanTick.svg"
-install -m 0644 build/appicon.png "$PKG/usr/share/pixmaps/KanTick.png"
+install -m 0644 packaging/linux/com.kantick.app.desktop "$PKG/usr/share/applications/com.kantick.app.desktop"
+install -m 0644 docs/icono.svg "$PKG/usr/share/icons/hicolor/scalable/apps/com.kantick.app.svg"
+install -m 0644 build/appicon.png "$PKG/usr/share/pixmaps/com.kantick.app.png"
 install -m 0644 LICENSE "$PKG/usr/share/doc/kantick/copyright"
 install -m 0644 THIRD_PARTY_NOTICES.md "$PKG/usr/share/doc/kantick/THIRD_PARTY_NOTICES.md"
 

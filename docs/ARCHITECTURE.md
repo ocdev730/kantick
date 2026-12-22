@@ -168,15 +168,15 @@ bash packaging/debian/build-deb.sh
 ```
 
 Fedora packaging: `packaging/fedora/kantick.spec` packages the prebuilt Linux binary plus
-`packaging/linux/KanTick.desktop`, `docs/icono.svg` and `build/appicon.png`. The script builds with
+`packaging/linux/com.kantick.app.desktop`, `docs/icono.svg` and `build/appicon.png`. The script builds with
 `wails3 build` (default GTK4 + WebKitGTK 6.0 task, output `bin/KanTick`) and produces the RPM under
 `build/rpm/RPMS/x86_64/`. Runtime dependencies are `gtk4` and `webkitgtk6.0`; the package installs
-`/usr/bin/KanTick`, `KanTick.desktop` and icons. User data stays at `~/.config/KanTick/` and is not
+`/usr/bin/KanTick`, `com.kantick.app.desktop` and icons. User data stays at `~/.config/KanTick/` and is not
 removed when uninstalling the package.
 
 Debian/Ubuntu packaging: `packaging/debian/control.in` is filled by the script with the version and
 installed size, and declares `libgtk-4-1` and `libwebkitgtk-6.0-4`. The build requires `gtk4` and
-`webkitgtk-6.0` via `pkg-config`. It reuses `KanTick.desktop`, `docs/icono.svg` and
+`webkitgtk-6.0` via `pkg-config`. It reuses `com.kantick.app.desktop`, `docs/icono.svg` and
 `build/appicon.png`, and writes the `.deb` under `build/deb/`.
 
 Releases are automated by `.github/workflows/release.yml` on `v*` tags: Windows (NSIS installer),

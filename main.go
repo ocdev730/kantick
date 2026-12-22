@@ -119,6 +119,12 @@ func main() {
 		Windows: application.WindowsOptions{
 			WebviewUserDataPath: webviewDataPath,
 		},
+		// On Wayland GTK4 sets the surface app_id from the GtkApplication id.
+		// It must match the installed .desktop file name (com.kantick.app.desktop)
+		// so the desktop shell can match the window and show its icon.
+		Linux: application.LinuxOptions{
+			ApplicationID: "com.kantick.app",
+		},
 	})
 
 	// Standard startup size; the window can still be resized while open.

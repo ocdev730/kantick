@@ -59,7 +59,7 @@ app, shortcuts and `%APPDATA%\KanTick\WebView2`, keeping `app.db` and `attachmen
 ### Fedora / Linux (RPM)
 
 Wails v3 generates Linux packages through its Taskfile recipes; the repo also keeps an x86_64
-Fedora packaging setup (`packaging/fedora/` and `packaging/linux/KanTick.desktop`). On a current
+Fedora packaging setup (`packaging/fedora/` and `packaging/linux/com.kantick.app.desktop`). On a current
 Fedora host with GTK4 + WebKitGTK 6.0:
 
 ```bash
@@ -74,7 +74,7 @@ bash packaging/fedora/build-rpm.sh
 sudo dnf install ./build/rpm/RPMS/x86_64/kantick-*.rpm
 ```
 
-The RPM installs `/usr/bin/KanTick`, `KanTick.desktop` and the icons. App data lives in
+The RPM installs `/usr/bin/KanTick`, `com.kantick.app.desktop` and the icons. App data lives in
 `~/.config/KanTick/` (`app.db` and `attachments`); removing the package preserves that data.
 
 ### Debian / Ubuntu (.deb)
@@ -94,7 +94,7 @@ sudo apt install ./build/deb/kantick_<version>_amd64.deb
 
 The script requires `gtk4` and `webkitgtk-6.0` through `pkg-config` and declares
 `libgtk-4-1` plus `libwebkitgtk-6.0-4`. The `.deb` installs `/usr/bin/KanTick`,
-`KanTick.desktop` and the icons, and leaves `~/.config/KanTick/` untouched on removal.
+`com.kantick.app.desktop` and the icons, and leaves `~/.config/KanTick/` untouched on removal.
 
 ## Project Structure
 
@@ -119,7 +119,7 @@ The script requires `gtk4` and `webkitgtk-6.0` through `pkg-config` and declares
 ├── packaging/
 │   ├── debian/             # DEB control template + Debian/Ubuntu build script
 │   ├── fedora/             # RPM spec + Fedora build script
-│   └── linux/KanTick.desktop
+│   └── linux/com.kantick.app.desktop
 ├── docs/ARCHITECTURE.md    # Architecture, conventions and verification
 ├── frontend/
 │   ├── bindings/           # Auto-generated Wails v3 bindings (do not edit by hand)

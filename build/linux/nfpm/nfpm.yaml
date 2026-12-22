@@ -20,9 +20,9 @@ contents:
   - src: "./bin/KanTick"
     dst: "/usr/local/bin/KanTick"
   - src: "./build/appicon.png"
-    dst: "/usr/share/icons/hicolor/128x128/apps/KanTick.png"
-  - src: "./build/linux/KanTick.desktop"
-    dst: "/usr/share/applications/KanTick.desktop"
+    dst: "/usr/share/icons/hicolor/128x128/apps/com.kantick.app.png"
+  - src: "./build/linux/com.kantick.app.desktop"
+    dst: "/usr/share/applications/com.kantick.app.desktop"
 
 # Default dependencies for the GTK4 + WebKitGTK 6.0 stack (Ubuntu 24.04+ / Debian 13+)
 depends:
