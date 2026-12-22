@@ -83,7 +83,7 @@
   title={t('editor.codeLanguage')}
   value={codeLanguage}
   onchange={(event) => onLanguage((event.target as HTMLSelectElement).value)}
-  class="select select-sm h-7 w-auto max-w-[8.5rem]"
+  class="select select-sm w-auto max-w-[8.5rem]"
 >
   <option value="">{t('editor.plainText')}</option>
   {#if codeLanguage && !CODE_LANGUAGES.some((language) => language.value === codeLanguage)}

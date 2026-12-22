@@ -94,7 +94,7 @@
     {disabled}
     value={blockValue}
     onchange={(e) => actions.onBlock((e.target as HTMLSelectElement).value)}
-    class="select select-sm h-8 w-auto max-w-[9.5rem]"
+    class="select select-sm w-auto max-w-[9.5rem]"
   >
     <option value="paragraph">{t('editor.paragraph')}</option>
     <option value="h1">{t('editor.h1')}</option>
