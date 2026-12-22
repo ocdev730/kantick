@@ -673,7 +673,7 @@ describe('TaskModal', () => {
     });
     await waitFor(() => expect(document.querySelector('.rich-toolbar')).not.toBeNull());
     expect(document.querySelector('.rich-toolbar')?.closest('.rich-editor')).not.toBeNull();
-    expect(document.querySelector('[role="dialog"]')?.className).toContain('max-h-[90vh]');
+    expect(document.querySelector('[role="dialog"]')?.className).toContain('max-h-[92vh]');
 
     await fireEvent.click(screen.getByRole('button', { name: 'Pantalla completa' }));
     await waitFor(() =>
@@ -689,7 +689,7 @@ describe('TaskModal', () => {
     const toolbarWrapper = document.querySelector('[data-doc-toolbar] > div');
     expect(toolbarWrapper?.className).toContain('mx-auto');
     expect(toolbarWrapper?.className).toContain('max-w-[52rem]');
-    expect(document.querySelector('[role="dialog"]')?.className).not.toContain('max-h-[90vh]');
+    expect(document.querySelector('[role="dialog"]')?.className).not.toContain('max-h-[92vh]');
     const documentHost = document.querySelector('.editor-host-document') as HTMLElement;
     expect(documentHost.className).not.toContain('max-h-[min(14rem,16vh)]');
     expect(documentHost.className).not.toContain('overflow-y-auto');

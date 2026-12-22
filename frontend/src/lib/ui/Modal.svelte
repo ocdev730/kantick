@@ -36,7 +36,9 @@
           ? 'max-w-2xl'
           : 'max-w-lg',
   );
-  const maxHeightClass = $derived(size === 'lg' || size === 'xl' ? 'max-h-[90vh]' : 'max-h-[85vh]');
+  // All modals share the same 92vh height cap: the compact TaskModal (lg) needs
+  // the extra room so its last field and footer are fully visible.
+  const maxHeightClass = 'max-h-[92vh]';
 
   let panel = $state<HTMLDivElement | undefined>();
 
