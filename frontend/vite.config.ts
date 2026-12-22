@@ -5,8 +5,6 @@ import tailwindcss from '@tailwindcss/vite'
 import wails from '@wailsio/runtime/plugins/vite'
 
 const projectRoot = fileURLToPath(new URL('.', import.meta.url))
-// The editor library is linked from its sibling repo via a file: dependency.
-const editorLibPath = fileURLToPath(new URL('../../text-rich-editor/editor-ts', import.meta.url))
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -15,9 +13,8 @@ export default defineConfig({
     port: Number(process.env.WAILS_VITE_PORT) || 9245,
     strictPort: true,
     fs: {
-      // Vite's dev server must be allowed to read the linked library outside
-      // this project root.
-      allow: [projectRoot, editorLibPath],
+      // Vite's dev server only needs to read files inside this project root.
+      allow: [projectRoot],
     },
   },
   plugins: [tailwindcss(), svelte(), wails('./bindings')],

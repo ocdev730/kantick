@@ -38,10 +38,8 @@ CGO_ENABLED=0 go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
 winget install --id NSIS.NSIS -e
 # Reopen the terminal so `makensis` is on PATH
 
-# The linked editor library lives in a sibling repo; install its dependencies once.
-cd ../text-rich-editor/editor-ts && npm install && cd ../../kantick
-
-# Frontend dependencies are installed automatically by the Wails tasks (or: cd frontend && npm install)
+# Frontend dependencies (including the vendored editor library) are installed
+# automatically by the Wails tasks (or: cd frontend && npm install)
 
 # Run in development mode
 wails3 dev
@@ -145,9 +143,9 @@ The script requires `gtk4` and `webkitgtk-6.0` through `pkg-config` and declares
 ## Rich text descriptions
 
 Task descriptions are stored as **sanitized HTML** in the `description` column (no
-schema change). The editor is a headless library linked from `frontend/package.json`:
+schema change). The editor is a headless library vendored as an npm tarball:
 
-- El repo de la librería debe estar clonado como hermano (`../text-rich-editor/editor-ts`). `frontend/package.json` define `editor:build` y lo ejecuta en `predev`, `prebuild` y `preverify`; para builds manuales se puede correr `npm run editor:build`. `frontend/vite.config.ts` incluye esa ruta en `server.fs.allow` para el dev server. En otra máquina/CI el repo hermano debe estar en la misma ruta relativa o usarse un paquete publicado/versionado
+- La librería se consume desde `frontend/vendor/text-rich-editor-ts-0.2.0.tgz` (dependencia `file:` en `frontend/package.json`), por lo que el proyecto es autocontenido y no necesita el repo hermano para instalar, compilar ni correr tests. Para actualizarla: `cd ../text-rich-editor/editor-ts && npm pack --pack-destination ../../kantick/frontend/vendor` y actualizar la ruta del `.tgz` en `frontend/package.json` (luego `npm install`)
 - `frontend/src/lib/components/RichEditor.svelte` consumes the library's headless controller for mounting, reactive snapshots (toolbar/image selection), plugin stack and commands, and owns the app-level Svelte UI: dark mode, formatting toolbar (`RichEditorToolbar.svelte`), image toolbar (`ImageToolbar.svelte`), image insertion/replace dialog (`ImageDialog.svelte`, paste/drop) and link editing (`LinkDialog.svelte`); attachment upload lives in `services/editorAttachments.ts`. `TaskModal.svelte` owns modal-level keyboard handling (`Esc`, `Ctrl+S`) and the full-screen document mode with a metadata sidebar. If DOMPurify or the editor chunk is unavailable it degrades to a plain textarea. `frontend/src/lib/editorBoundary.test.ts` enforces that the app only imports the public root, `/controller` and `/editor.css` entries
 - `frontend/src/lib/utils/richText.ts` converts stored HTML to the editor document and sanitizes it with DOMPurify (legacy plain-text descriptions are accepted too, one paragraph per line). Images accept `https?://` URLs and local `/attachments/<hash>.<ext>` paths
 - Local images are optimized in the browser before upload (`frontend/src/lib/utils/imageOptimize.ts`: max 1920 px, WebP ~82 %, GIFs keep animation), validated in Go and stored content-addressed under `%APPDATA%/KanTick/attachments/`; `internal/attachments` serves them at `/attachments/` and removes unreferenced files on startup

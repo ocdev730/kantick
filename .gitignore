@@ -6,7 +6,7 @@
 *.dylib
 *.test
 *.out
-vendor/
+/vendor/
 
 # Wails v3
 .task/

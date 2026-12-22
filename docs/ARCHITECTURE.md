@@ -202,13 +202,13 @@ Wails was updated to v3.0.0 (requires Go 1.26+; KanTick uses Go 1.27.5).
 by NSIS (`$INSTDIR\licenses`), RPM (`%{_licensedir}/kantick`) and DEB
 (`/usr/share/doc/kantick`).
 
-## Rich text editor (linked repo)
+## Rich text editor (vendored tarball)
 
-The editor library lives in its own sibling repo and is linked from `frontend/package.json` with
-`file:`. The repo must be checked out as a sibling of `task-todo`. The frontend's `editor:build`
-script runs the library build and is hooked to `predev`, `prebuild` and `preverify`, so the linked
-`dist/` is rebuilt before dev/build/verify (the library's own `npm install` is still a prerequisite).
-`frontend/vite.config.ts` allows Vite's dev server to read that linked path.
+The editor library is vendored as `frontend/vendor/text-rich-editor-ts-0.2.0.tgz` and declared in
+`frontend/package.json` with `file:vendor/text-rich-editor-ts-0.2.0.tgz`. This keeps the project
+self-contained: no sibling repo is needed to install, build or run tests. To update it, run
+`npm pack --pack-destination <kantick>/frontend/vendor` in the editor repo, update the file path
+in `frontend/package.json` and run `npm install`.
 
 The library stays headless: `RichEditor.svelte` consumes its controller, which owns the plugin
 stack, state snapshots (toolbar, selected image, undo availability) and editing/image commands.
