@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Build the x86_64 Debian/Ubuntu .deb for current releases (WebKit2GTK 4.1).
+# Build the x86_64 Debian/Ubuntu .deb for current releases (GTK4 + WebKitGTK 6.0).
 # Requirements:
-#   sudo apt install golang gcc pkg-config libgtk-3-dev \
-#     libwebkit2gtk-4.1-dev nodejs npm dpkg-dev
-#   go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.3
+#   sudo apt install golang gcc pkg-config libgtk-4-dev \
+#     libwebkitgtk-6.0-dev nodejs npm dpkg-dev
+#   CGO_ENABLED=0 go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
-for cmd in wails dpkg-deb pkg-config; do
+for cmd in wails3 dpkg-deb pkg-config; do
   if ! command -v "$cmd" >/dev/null 2>&1; then
     echo "error: '$cmd' not found in PATH" >&2
     exit 1
@@ -22,14 +22,14 @@ if [[ -z "$VERSION" ]]; then
   exit 1
 fi
 
-if ! pkg-config --exists webkit2gtk-4.1; then
-  echo "error: install libwebkit2gtk-4.1-dev" >&2
+if ! pkg-config --exists gtk4 || ! pkg-config --exists webkitgtk-6.0; then
+  echo "error: install libgtk-4-dev libwebkitgtk-6.0-dev" >&2
   exit 1
 fi
 
-wails build -tags webkit2_41 -platform linux/amd64 -o KanTick
+wails3 build
 
-BIN="$ROOT/build/bin/KanTick"
+BIN="$ROOT/bin/KanTick"
 if [[ ! -x "$BIN" ]]; then
   echo "error: expected binary not found at $BIN" >&2
   exit 1
@@ -62,4 +62,4 @@ chmod 0644 "$PKG/DEBIAN/control"
 dpkg-deb --build --root-owner-group "$PKG" "$OUTDIR/kantick_${VERSION}_amd64.deb"
 
 echo
-echo "DEB built: $OUTDIR/kantick_${VERSION}_amd64.deb (WebKit2GTK 4.1)"
+echo "DEB built: $OUTDIR/kantick_${VERSION}_amd64.deb (GTK4 + WebKitGTK 6.0)"

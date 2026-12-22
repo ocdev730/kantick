@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<MsixPackagingToolTemplate
+    xmlns="http://schemas.microsoft.com/msix/packaging/msixpackagingtool/template/2022">
+    <Settings
+        AllowTelemetry="false"
+        ApplyACLsToPackageFiles="true"
+        GenerateCommandLineFile="true"
+        AllowPromptForPassword="false">
+    </Settings>
+    <Installer
+        Path="KanTick"
+        Arguments=""
+        InstallLocation="C:\Program Files\KanTick\KanTick">
+    </Installer>
+    <PackageInformation
+        PackageName="KanTick"
+        PackageDisplayName="KanTick"
+        PublisherName="CN=KanTick"
+        PublisherDisplayName="KanTick"
+        Version="0.0.1.0"
+        PackageDescription="Kanban task manager with time tracking">
+        <Capabilities>
+            <Capability Name="runFullTrust" />
+            
+        </Capabilities>
+        <Applications>
+            <Application
+                Id="com.kantick.app"
+                Description="Kanban task manager with time tracking"
+                DisplayName="KanTick"
+                ExecutableName="KanTick"
+                EntryPoint="Windows.FullTrustApplication">
+                
+            </Application>
+        </Applications>
+        <Resources>
+            <Resource Language="en-us" />
+        </Resources>
+        <Dependencies>
+            <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.19041.0" />
+        </Dependencies>
+        <Properties>
+            <Framework>false</Framework>
+            <DisplayName>KanTick</DisplayName>
+            <PublisherDisplayName>KanTick</PublisherDisplayName>
+            <Description>Kanban task manager with time tracking</Description>
+            <Logo>Assets\AppIcon.png</Logo>
+        </Properties>
+    </PackageInformation>
+    <SaveLocation PackagePath="KanTick.msix" />
+    <PackageIntegrity>
+        <CertificatePath></CertificatePath>
+    </PackageIntegrity>
+</MsixPackagingToolTemplate>

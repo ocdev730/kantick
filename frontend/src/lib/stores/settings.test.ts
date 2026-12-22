@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-vi.mock('../../lib/wailsjs/wailsjs/go/main/App', () => ({
+vi.mock('../../../bindings/task-todo/app', () => ({
   GetSettings: vi.fn(async () => ({ theme: 'system', language: 'es' })),
   UpdateSetting: vi.fn(async () => undefined),
 }));
 
-import * as App from '../../lib/wailsjs/wailsjs/go/main/App';
+import * as App from '../../../bindings/task-todo/app';
 import { getSettingValue, getSettings, loadSettings, updateSetting } from './settings.svelte.ts';
 
 describe('settings store', () => {

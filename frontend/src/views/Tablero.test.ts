@@ -2,7 +2,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../lib/wailsjs/wailsjs/go/main/App', () => ({
+vi.mock('../../bindings/task-todo/app', () => ({
   GetColumns: vi.fn(),
   GetCategories: vi.fn(),
   GetBoardTasks: vi.fn(),
@@ -23,8 +23,8 @@ vi.mock('../lib/wailsjs/wailsjs/go/main/App', () => ({
   DeleteTaskTime: vi.fn(),
 }));
 
-import * as App from '../lib/wailsjs/wailsjs/go/main/App';
-import { models } from '../lib/wailsjs/wailsjs/go/models';
+import * as App from '../../bindings/task-todo/app';
+import * as models from '../../bindings/task-todo/internal/models';
 import Tablero from './Tablero.svelte';
 import { getFilters } from '../lib/stores/filters.svelte.ts';
 import { setCurrentPage, setPageSize } from '../lib/stores/pagination.svelte.ts';
@@ -87,7 +87,7 @@ describe('Tablero', () => {
     mocked.GetCategories.mockReset().mockResolvedValue([
       { id: 1, name: 'Sin categoría', color: '#6B7280', icon: '📋', created_at: '' },
     ]);
-    mocked.GetBoardTasks.mockReset().mockImplementation(async (filter: models.TaskFilter) => {
+    mocked.GetBoardTasks.mockReset().mockImplementation((async (filter: models.TaskFilter) => {
       const columnId = filter.columns?.[0] ?? 0;
       const data = boardData[columnId] ?? { tasks: [], total: 0 };
       const page = filter.page ?? 1;
@@ -96,7 +96,7 @@ describe('Tablero', () => {
         tasks: data.tasks.slice((page - 1) * size, page * size),
         total: data.total,
       });
-    });
+    }) as unknown as typeof App.GetBoardTasks);
     mocked.GetTaskChanges.mockReset().mockResolvedValue([]);
     mocked.GetSettings.mockReset().mockResolvedValue({});
     mocked.CreateTask.mockReset().mockResolvedValue(new models.Task());
@@ -267,6 +267,7 @@ describe('Tablero', () => {
     expect(draggable).toBeTruthy();
 
     const dataTransfer = {
+      types: [],
       effectAllowed: '',
       dropEffect: '',
       setData: vi.fn(),
@@ -299,6 +300,7 @@ describe('Tablero', () => {
     const openButton = screen.getByLabelText('Abrir tarea Tarea 3');
     const draggable = openButton.closest('[draggable="true"]') as HTMLElement;
     const dataTransfer = {
+      types: [],
       effectAllowed: '',
       dropEffect: '',
       setData: vi.fn(),

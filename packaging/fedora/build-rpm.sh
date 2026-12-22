@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Build the x86_64 Fedora RPM on a Fedora/Linux host.
 # Requirements:
-#   sudo dnf install golang gcc pkgconf-pkg-config gtk3-devel \
-#     webkit2gtk4.1-devel nodejs npm rpm-build
-#   go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.3
+#   sudo dnf install golang gcc pkgconf-pkg-config gtk4-devel \
+#     webkitgtk6.0-devel nodejs npm rpm-build
+#   CGO_ENABLED=0 go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
-for cmd in wails rpmbuild; do
+for cmd in wails3 rpmbuild; do
   if ! command -v "$cmd" >/dev/null 2>&1; then
     echo "error: '$cmd' not found in PATH" >&2
     exit 1
@@ -22,10 +22,14 @@ if [[ -z "$VERSION" ]]; then
   exit 1
 fi
 
-# Fedora's current webkit2gtk4.1 requires the webkit2_41 build tag.
-wails build -tags webkit2_41 -platform linux/amd64 -o KanTick
+if ! pkg-config --exists gtk4 || ! pkg-config --exists webkitgtk-6.0; then
+  echo "error: install gtk4-devel webkitgtk6.0-devel" >&2
+  exit 1
+fi
 
-BIN="$ROOT/build/bin/KanTick"
+wails3 build
+
+BIN="$ROOT/bin/KanTick"
 if [[ ! -x "$BIN" ]]; then
   echo "error: expected binary not found at $BIN" >&2
   exit 1

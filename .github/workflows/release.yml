@@ -26,20 +26,19 @@ jobs:
       - name: Install Wails CLI and NSIS
         shell: pwsh
         run: |
-          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.3
+          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
           choco install nsis -y --no-progress
           Add-Content $env:GITHUB_PATH "$(go env GOPATH)\bin"
           Add-Content $env:GITHUB_PATH "C:\Program Files (x86)\NSIS"
 
-      - name: Build Windows installer and executable
+      - name: Build Windows installer
         shell: pwsh
         run: |
           $env:PATH = "$(go env GOPATH)\bin;C:\Program Files (x86)\NSIS;$env:PATH"
-          wails build -nsis -installscope user -webview2 download
+          wails3 task package INSTALL_SCOPE=user
           $version = (Get-Content wails.json -Raw | ConvertFrom-Json).info.productVersion
           New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item build/bin/KanTick-amd64-installer.exe "dist/KanTick-v$version-windows-amd64-installer.exe"
-          Copy-Item build/bin/KanTick.exe "dist/KanTick-v$version-windows-amd64.exe"
+          Copy-Item bin/KanTick-amd64-installer.exe "dist/KanTick-v$version-windows-amd64-installer.exe"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -62,13 +61,13 @@ jobs:
       - name: Install Debian/Ubuntu build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc pkg-config libgtk-3-dev dpkg-dev
-          sudo apt-get install -y libwebkit2gtk-4.1-dev
+          sudo apt-get install -y gcc pkg-config libgtk-4-dev dpkg-dev
+          sudo apt-get install -y libwebkitgtk-6.0-dev
 
       - name: Install Wails CLI
         run: |
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.3
+          CGO_ENABLED=0 go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
 
       - name: Build .deb package
         run: |
@@ -93,8 +92,8 @@ jobs:
 
       - name: Install Fedora build dependencies
         run: |
-          dnf install -y gcc pkgconf-pkg-config gtk3-devel \
-            webkit2gtk4.1-devel nodejs npm rpm-build
+          dnf install -y gcc pkgconf-pkg-config gtk4-devel \
+            webkitgtk6.0-devel nodejs npm rpm-build
 
       - uses: actions/setup-go@v5
         with:
@@ -103,7 +102,7 @@ jobs:
       - name: Install Wails CLI
         run: |
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.3
+          CGO_ENABLED=0 go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
 
       - name: Build RPM package
         run: |

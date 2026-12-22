@@ -1,7 +1,7 @@
 /**
  * Settings store — cached application settings from the backend.
  */
-import * as App from '../../lib/wailsjs/wailsjs/go/main/App';
+import * as App from '../../../bindings/task-todo/app';
 
 interface SettingsMap {
   [key: string]: string;
@@ -25,7 +25,12 @@ export function isLoaded(): boolean {
 /** Load settings from the backend. */
 export async function loadSettings(): Promise<void> {
   try {
-    replaceSettings(await App.GetSettings());
+    const loaded = await App.GetSettings();
+    replaceSettings(
+      Object.fromEntries(
+        Object.entries(loaded).filter((entry): entry is [string, string] => entry[1] !== undefined),
+      ),
+    );
     state.loaded = true;
   } catch (e) {
     console.error('Error loading settings:', e);

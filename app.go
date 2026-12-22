@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/wailsapp/wails/v3/pkg/application"
+
 	"task-todo/internal/appdir"
 	"task-todo/internal/apperr"
 	"task-todo/internal/db"
@@ -30,37 +32,39 @@ func NewApp() *App {
 	return &App{}
 }
 
-// Startup is called by Wails when the application starts.
-// It initializes the database connection and runs migrations.
-func (a *App) Startup(ctx context.Context) {
+// ServiceStartup is called by Wails when the application starts.
+// It initializes the database connection and runs migrations. Startup errors
+// are stored and surfaced to the frontend via GetStartupError instead of
+// aborting the process, so the UI can display them.
+func (a *App) ServiceStartup(ctx context.Context, options application.ServiceOptions) error {
 	dbDir, err := appdir.Dir()
 	if err != nil {
 		a.setStartupError(apperr.CodeStartupDataDir, "resolve data dir", err)
-		return
+		return nil
 	}
 	if err := os.MkdirAll(dbDir, 0755); err != nil {
 		a.setStartupError(apperr.CodeStartupCreateDir, "create data dir", err)
-		return
+		return nil
 	}
 
 	dbPath := filepath.Join(dbDir, "app.db")
 	conn, err := db.New(dbPath)
 	if err != nil {
 		a.setStartupError(apperr.CodeStartupOpenDB, "open database", err)
-		return
+		return nil
 	}
 
 	if err := conn.Migrate(); err != nil {
 		_ = conn.Close()
 		a.setStartupError(apperr.CodeStartupMigrateDB, "migrate database", err)
-		return
+		return nil
 	}
 
 	svc, err := service.New(conn)
 	if err != nil {
 		_ = conn.Close()
 		a.setStartupError(apperr.CodeStartupLoadSettings, "load settings", err)
-		return
+		return nil
 	}
 
 	a.mu.Lock()
@@ -70,6 +74,7 @@ func (a *App) Startup(ctx context.Context) {
 	if err := svc.CleanupAttachments(); err != nil {
 		slog.Error("cleanupAttachments failed", "error", err)
 	}
+	return nil
 }
 
 func (a *App) setStartupError(code apperr.Code, detail string, err error) {
@@ -100,8 +105,8 @@ func (a *App) GetStartupError() string {
 	return a.startupError
 }
 
-// Shutdown is called by Wails when the application shuts down.
-func (a *App) Shutdown(ctx context.Context) {
+// ServiceShutdown is called by Wails when the application shuts down.
+func (a *App) ServiceShutdown() error {
 	a.mu.Lock()
 	svc := a.svc
 	a.svc = nil
@@ -109,6 +114,7 @@ func (a *App) Shutdown(ctx context.Context) {
 	if svc != nil {
 		_ = svc.Close()
 	}
+	return nil
 }
 
 // backend returns the service layer or an error when the database failed to start.
@@ -217,8 +223,8 @@ func (a *App) DeleteCategory(id int64) error {
 
 // GetBoardTasks returns board (column) tasks with filtering and pagination.
 //
-// Wails v2 bindings only support a single value plus optional error, so the
-// tasks and the total count are wrapped in models.TaskListResult.
+// The tasks and the total count are wrapped in models.TaskListResult so the
+// binding has a single return value plus optional error.
 func (a *App) GetBoardTasks(filter models.TaskFilter) (models.TaskListResult, error) {
 	svc, err := a.backend()
 	if err != nil {

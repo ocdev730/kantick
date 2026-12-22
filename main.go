@@ -4,13 +4,12 @@ import (
 	"embed"
 	"encoding/json"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 
-	"github.com/wailsapp/wails/v2"
-	"github.com/wailsapp/wails/v2/pkg/options"
-	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
-	"github.com/wailsapp/wails/v2/pkg/options/windows"
+	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"task-todo/internal/appdir"
 	"task-todo/internal/attachments"
@@ -35,10 +34,10 @@ var thirdPartyNoticesText string
 var profile = "prod"
 
 // version is the application version shown in the window title and Settings.
-// The single source of truth is info.productVersion in wails.json (used by
-// Wails for the Windows executable/installer metadata and by the RPM/DEB
-// scripts); it is read at startup here. Override it only for ad-hoc builds
-// with -ldflags "-X main.version=x.y.z".
+// The single source of truth is info.productVersion in wails.json; it is read
+// at startup here and kept in sync with build/config.yml (used by Wails v3 for
+// package metadata). Override it only for ad-hoc builds with
+// -ldflags "-X main.version=x.y.z".
 var version string
 
 func init() {
@@ -59,7 +58,7 @@ func init() {
 }
 
 func main() {
-	app := NewApp()
+	appInstance := NewApp()
 
 	title := "KanTick v" + version
 	instanceID := "kantick-single-instance"
@@ -82,32 +81,61 @@ func main() {
 		}
 	}
 
-	err := wails.Run(&options.App{
-		Title: title,
-		// Standard startup size; the window can still be resized while open.
+	assetsHandler := application.AssetFileServerFS(assets)
+	attachmentsHandler := attachments.Handler()
+
+	var mainWindow application.Window
+	app := application.New(application.Options{
+		Name:        "KanTick",
+		Description: "Kanban task manager with time tracking",
+		Services: []application.Service{
+			application.NewService(appInstance),
+		},
+		Assets: application.AssetOptions{
+			Handler: assetsHandler,
+			// Attachments live outside the embedded frontend bundle and are
+			// served from the app data directory, so route them before the
+			// default asset handler (equivalent to the v2 assetserver Handler).
+			Middleware: func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if strings.HasPrefix(r.URL.Path, attachments.URLPrefix) {
+						attachmentsHandler.ServeHTTP(w, r)
+						return
+					}
+					next.ServeHTTP(w, r)
+				})
+			},
+		},
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID: instanceID,
+			OnSecondInstanceLaunch: func(_ application.SecondInstanceData) {
+				if mainWindow != nil {
+					mainWindow.Restore()
+					mainWindow.Show()
+					mainWindow.Focus()
+				}
+			},
+		},
+		Windows: application.WindowsOptions{
+			WebviewUserDataPath: webviewDataPath,
+		},
+	})
+
+	// Standard startup size; the window can still be resized while open.
+	mainWindow = app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:     title,
 		Width:     1200,
 		Height:    800,
 		MinWidth:  900,
 		MinHeight: 600,
 		// Matches --bg-app of the default (KanTick light) palette in palettes.css
 		// to avoid a flash of a different tone on startup.
-		BackgroundColour: &options.RGBA{R: 244, G: 244, B: 245, A: 1},
-		SingleInstanceLock: &options.SingleInstanceLock{
-			UniqueId: instanceID,
-		},
-		AssetServer: &assetserver.Options{
-			Assets:  assets,
-			Handler: attachments.Handler(),
-		},
-		OnStartup:  app.Startup,
-		OnShutdown: app.Shutdown,
-		Bind:       []any{app},
-		Windows: &windows.Options{
-			WebviewUserDataPath: webviewDataPath,
-		},
+		BackgroundColour: application.NewRGB(244, 244, 245),
+		URL:              "/",
 	})
-	if err != nil {
-		slog.Error("wails.Run failed", "error", err)
+
+	if err := app.Run(); err != nil {
+		slog.Error("application.Run failed", "error", err)
 		os.Exit(1)
 	}
 }

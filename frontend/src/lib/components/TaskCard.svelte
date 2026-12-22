@@ -19,7 +19,7 @@
     end_date: string;
     total_seconds: number;
     daily_avg: number;
-    column_id?: number;
+    column_id?: number | null;
     archived?: boolean;
   }
 

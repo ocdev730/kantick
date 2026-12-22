@@ -19,6 +19,5 @@
     "checkJs": true,
     "moduleDetection": "force"
   },
-  "include": ["src/**/*.ts", "src/**/*.js", "src/**/*.svelte"],
-  "exclude": ["src/lib/wailsjs/**"]
+  "include": ["src/**/*.ts", "src/**/*.js", "src/**/*.svelte", "bindings"]
 }

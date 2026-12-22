@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const DB_PATH = 'AppData\\Roaming\\KanTick\\app.db';
 
-vi.mock('../lib/wailsjs/wailsjs/go/main/App', () => ({
+vi.mock('../../bindings/task-todo/app', () => ({
   GetColumns: vi.fn(async () => []),
   GetCategories: vi.fn(async () => []),
   GetSettings: vi.fn(async () => ({})),
@@ -14,12 +14,13 @@ vi.mock('../lib/wailsjs/wailsjs/go/main/App', () => ({
   DeleteColumn: vi.fn(async () => undefined),
   GetLicenses: vi.fn(async () => ({
     app: 'MIT License\n\nCopyright (c) 2026 KanTick',
-    third_party: '# Third-Party Notices\n\n## Vendored source code\n\n- **go-webview2** — MIT',
+    third_party:
+      '# Third-Party Notices\n\n## Go modules linked into the executable\n\n- **Wails v3** — MIT',
   })),
 }));
 
-import * as App from '../lib/wailsjs/wailsjs/go/main/App';
-import { models } from '../lib/wailsjs/wailsjs/go/models';
+import * as App from '../../bindings/task-todo/app';
+import * as models from '../../bindings/task-todo/internal/models';
 import Config from './Config.svelte';
 
 describe('Config', () => {
@@ -133,13 +134,13 @@ describe('Config', () => {
     ).toBeTruthy();
     expect(screen.getByText('Chart.js')).toBeTruthy();
     expect(screen.getByText('4.6.3')).toBeTruthy();
-    expect(screen.getByText('github.com/wailsapp/wails/v2')).toBeTruthy();
-    expect(screen.getByText('v2.17.3')).toBeTruthy();
+    expect(screen.getByText('github.com/wailsapp/wails/v3')).toBeTruthy();
+    expect(screen.getByText('v3.0.0')).toBeTruthy();
     expect(screen.queryByText('Ver todas las dependencias (Go)')).toBeNull();
     expect(screen.queryByText('github.com/bep/debounce')).toBeNull();
     expect(screen.getByText('Ver aviso legal completo')).toBeTruthy();
-    expect(screen.getByText('Vendored source code')).toBeTruthy();
-    expect(screen.getByText(/go-webview2 — MIT/)).toBeTruthy();
+    expect(screen.getByText('Go modules linked into the executable')).toBeTruthy();
+    expect(screen.getByText(/Wails v3 — MIT/)).toBeTruthy();
   });
 
   it('permite configurar la posición de los toasts', async () => {

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=KanTick
+Comment=Kanban task manager with time tracking
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/KanTick %u
+Terminal=false
+Type=Application
+Icon=KanTick
+Categories=Utility;
+StartupWMClass=KanTick
+
+ 

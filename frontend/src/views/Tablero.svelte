@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import * as App from '../lib/wailsjs/wailsjs/go/main/App';
-  import { models } from '../lib/wailsjs/wailsjs/go/models';
+  import * as App from '../../bindings/task-todo/app';
+  import * as models from '../../bindings/task-todo/internal/models';
   import {
     getFilters,
     setSortBy,

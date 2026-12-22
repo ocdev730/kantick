@@ -20,8 +20,8 @@
   import IconButton from './lib/ui/IconButton.svelte';
   import Button from './lib/ui/Button.svelte';
   import type { IconName } from './lib/ui/icons';
-  import * as AppBindings from './lib/wailsjs/wailsjs/go/main/App';
-  import type { models } from './lib/wailsjs/wailsjs/go/models';
+  import * as AppBindings from '../bindings/task-todo/app';
+  import type * as models from '../bindings/task-todo/internal/models';
   import { errorMessage } from './lib/utils/errors';
 
   /** Navigation tab definitions. */

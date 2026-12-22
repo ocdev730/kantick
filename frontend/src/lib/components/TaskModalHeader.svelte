@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { models } from '../../lib/wailsjs/wailsjs/go/models';
+  import * as models from '../../../bindings/task-todo/internal/models';
   import Badge from '../ui/Badge.svelte';
   import IconButton from '../ui/IconButton.svelte';
   import TaskTimeControls from './TaskTimeControls.svelte';

@@ -11,6 +11,7 @@ function findFile(candidates: string[]): string {
 }
 
 const FRONTEND_PACKAGES: Record<string, string> = {
+  '@wailsio/runtime': '@wailsio/runtime',
   'Chart.js': 'chart.js',
   'country-flag-emoji-polyfill': 'country-flag-emoji-polyfill',
   'date-fns': 'date-fns',
@@ -46,6 +47,7 @@ describe('third-party libraries manifest', () => {
 
   it('lists only the 10 direct/bundled libraries shown in the main list', () => {
     expect(THIRD_PARTY_LIBRARIES.map((library) => library.name)).toEqual([
+      '@wailsio/runtime',
       'Chart.js',
       'country-flag-emoji-polyfill',
       'date-fns',
@@ -53,9 +55,8 @@ describe('third-party libraries manifest', () => {
       'emojibase',
       'emojibase-data',
       'Svelte',
-      'github.com/wailsapp/wails/v2',
+      'github.com/wailsapp/wails/v3',
       'modernc.org/sqlite',
-      'github.com/wailsapp/go-webview2',
     ]);
   });
 

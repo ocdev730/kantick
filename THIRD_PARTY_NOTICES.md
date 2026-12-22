@@ -5,15 +5,9 @@ third-party components included in KanTick builds, installers and packages, with
 their copyright and license notices. MIT-licensed components are covered by the
 MIT permission notice in `LICENSE` together with the copyright lines below.
 
-## Vendored source code
-
-- **go-webview2** (`third_party/go-webview2`, modified locally in `pkg/edge/chromium.go`)
-  - Copyright (c) 2020 John Chadwick
-  - Portions Copyright (c) 2017 Serge Zaitsev
-  - `webviewloader` under ISC: Copyright (c) 2020 John Chadwick, Copyright (c) 2022 Wails Project Developers
-  - License: MIT (`third_party/go-webview2/LICENSE`) and ISC (`third_party/go-webview2/webviewloader/LICENSE`)
 ## Bundled frontend libraries
 
+- **@wailsio/runtime** — Copyright (c) Wails Project Developers — MIT
 - **Chart.js** — Copyright (c) 2014-2024 Chart.js Contributors — MIT
 - **date-fns** — Copyright (c) 2021 Sasha Koss and Lesha Koss — MIT
 - **DOMPurify** — Copyright (c) Cure53 and other contributors — Apache-2.0 (dual-licensed MPL-2.0 OR Apache-2.0; used under Apache-2.0)
@@ -35,16 +29,20 @@ license. No changes were made to the font artwork.
 The Go binary is built from the modules recorded in `go.mod` / `go.sum` and
 includes their respective license notices. Principal dependencies:
 
-- **Wails v2** (`github.com/wailsapp/wails/v2`) — MIT
-- **modernc.org/sqlite** — BSD-3-Clause
-- **golang.org/x/\*** modules — BSD-3-Clause
-- **google/uuid**, **gorilla/websocket**, **pkg/browser**, **pkg/errors** — BSD-2/3-Clause
-- **go-ole**, **samber/lo**, **echo**, **mimetype**, **go-humanize**, **go-colorable**, **go-isatty**, **rivo/uniseg**, **valyala/\*** — MIT
-- **go-toast** — Unlicense OR MIT
-- **godbus/dbus** — BSD-2-Clause
+- **Wails v3** (`github.com/wailsapp/wails/v3`) — MIT
+- **modernc.org/sqlite** (and its `modernc.org/*` support modules) — BSD-3-Clause
+- **golang.org/x/sys** — BSD-3-Clause
+- **github.com/google/uuid** — BSD-3-Clause
+- **github.com/adrg/xdg** — MIT
+- **github.com/coder/websocket** — ISC
+- **github.com/go-ole/go-ole** — MIT
+- **github.com/godbus/dbus/v5** — BSD-2-Clause
+- **github.com/dustin/go-humanize** — MIT
+- **github.com/mattn/go-colorable**, **github.com/mattn/go-isatty** — MIT
+- **github.com/ncruces/go-strftime** — MIT
+- **github.com/remyoudompheng/bigfft** — BSD-3-Clause
 
 License texts for these modules are available in the Go module cache and at
-their respective upstream repositories. The vendored modules listed above also
-ship their license files in `third_party/`. Modules used only for build-time or
+their respective upstream repositories. Modules used only for build-time or
 test tooling (for example `github.com/hashicorp/golang-lru/v2`, MPL-2.0) are
 not linked into the distributed executable.

@@ -320,9 +320,9 @@ func TestGetBoardAndBacklogTasks_ReturnListResult(t *testing.T) {
 	}
 }
 
-// Wails v2 bindings only dispatch methods with one return value (plus optional
-// error) or two values (value + error). A third return value makes the runtime
-// return null to JavaScript, silently breaking the call. Guard the bound API.
+// Wails bindings dispatch methods with one return value (plus optional error)
+// or two values (value + error). A third return value can break the generated
+// JavaScript bindings, so guard the bound API.
 func TestBoundMethodsCompatibleWithWails(t *testing.T) {
 	errorType := reflect.TypeOf((*error)(nil)).Elem()
 	typ := reflect.TypeOf(NewApp())
@@ -337,7 +337,7 @@ func TestBoundMethodsCompatibleWithWails(t *testing.T) {
 					method.Name, method.Type.Out(1))
 			}
 		default:
-			t.Errorf("App.%s has %d return values; Wails v2 supports at most 2 (value, error)",
+			t.Errorf("App.%s has %d return values; Wails supports at most 2 (value, error)",
 				method.Name, method.Type.NumOut())
 		}
 	}

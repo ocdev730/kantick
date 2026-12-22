@@ -2,8 +2,8 @@
  * Task service: centralizes the contract with the Wails bindings so the views
  * do not depend on the exact shape of each response.
  */
-import * as App from '../wailsjs/wailsjs/go/main/App';
-import { models } from '../wailsjs/wailsjs/go/models';
+import * as App from '../../../bindings/task-todo/app';
+import * as models from '../../../bindings/task-todo/internal/models';
 
 export interface TaskListPage {
   tasks: models.BoardTask[];

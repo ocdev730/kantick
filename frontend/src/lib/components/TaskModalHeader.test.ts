@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import TaskModalHeader from './TaskModalHeader.svelte';
-import { models } from '../../lib/wailsjs/wailsjs/go/models';
+import * as models from '../../../bindings/task-todo/internal/models';
 
 const longTitle = 'Un título bastante largo que supera los cuarenta caracteres';
 

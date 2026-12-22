@@ -2,7 +2,7 @@
  * Attachment adapter for the editor: optimizes an image and stores it through
  * the Wails backend. The editor library stays unaware of upload/storage details.
  */
-import * as App from '../wailsjs/wailsjs/go/main/App';
+import * as App from '../../../bindings/task-todo/app';
 import { sanitizeImageSrc } from '../utils/richText';
 import { optimizeImage } from '../utils/imageOptimize';
 

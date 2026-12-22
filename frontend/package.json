@@ -7,9 +7,11 @@
     "editor:build": "npm --prefix ../../text-rich-editor/editor-ts run build:full",
     "predev": "npm run editor:build",
     "prebuild": "npm run editor:build",
+    "prebuild:dev": "npm run editor:build",
     "preverify": "npm run editor:build",
     "dev": "vite",
     "build": "vite build",
+    "build:dev": "vite build --minify false --mode development",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json",
     "lint": "oxlint",
@@ -37,6 +39,7 @@
     "vitest": "^5.0.0"
   },
   "dependencies": {
+    "@wailsio/runtime": "3.0.0",
     "chart.js": "^4.5.1",
     "country-flag-emoji-polyfill": "^0.1.10",
     "date-fns": "^4.4.0",

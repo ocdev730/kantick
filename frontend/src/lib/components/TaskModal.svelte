@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { todayISO } from '../utils/dates';
   import { countWords, htmlPlainText } from '../utils/richText';
-  import { models } from '../../lib/wailsjs/wailsjs/go/models';
+  import * as models from '../../../bindings/task-todo/internal/models';
   import { fetchTaskChanges, fetchTaskTimeEntries } from '../services/tasks';
   import { toastError } from '../stores/toasts.svelte.ts';
   import { getTimerRevision } from '../stores/timer.svelte.ts';
@@ -85,7 +85,7 @@
     if (task) {
       formTitle = task.title;
       formDescription = task.description || '';
-      formColumnId = task.column_id;
+      formColumnId = task.column_id ?? undefined;
       formCategoryId = task.category_id;
       formStartDate = task.start_date?.slice(0, 10) || '';
       formEndDate = task.end_date?.slice(0, 10) || '';

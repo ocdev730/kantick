@@ -12,13 +12,13 @@ Source3:        KanTick.png
 Source4:        LICENSE
 Source5:        THIRD_PARTY_NOTICES.md
 ExclusiveArch:  x86_64
-Requires:       gtk3
-Requires:       webkit2gtk4.1
+Requires:       gtk4
+Requires:       webkitgtk6.0
 %global debug_package %{nil}
 
 %description
 KanTick is a desktop Kanban board with time tracking, audit log, metrics,
-themes and attachments, built with Wails and WebKit2GTK 4.1.
+themes and attachments, built with Wails v3, GTK4 and WebKitGTK 6.0.
 
 %prep
 # The Fedora binary is built before rpmbuild by packaging/fedora/build-rpm.sh.

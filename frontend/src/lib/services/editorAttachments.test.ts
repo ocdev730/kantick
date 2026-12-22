@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import * as App from '../wailsjs/wailsjs/go/main/App';
+import * as App from '../../../bindings/task-todo/app';
 import { optimizeImage } from '../utils/imageOptimize';
 import { uploadEditorImage } from './editorAttachments';
 
-vi.mock('../wailsjs/wailsjs/go/main/App', () => ({
+vi.mock('../../../bindings/task-todo/app', () => ({
   SaveAttachment: vi.fn(),
 }));
 

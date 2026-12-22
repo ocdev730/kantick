@@ -1,6 +1,6 @@
 # KanTick
 
-A desktop kanban board application for task management with time tracking, built with Wails v2 (Go) + Svelte 5 + TypeScript + Tailwind CSS v4 + SQLite.
+A desktop kanban board application for task management with time tracking, built with Wails v3 (Go) + Svelte 5 + TypeScript + Tailwind CSS v4 + SQLite.
 
 ## Features
 
@@ -22,34 +22,36 @@ A desktop kanban board application for task management with time tracking, built
 |----------|-----------------|
 | Go       | 1.27.5+         |
 | Node.js  | 20+             |
-| Wails CLI| v2.17.3         |
+| Wails CLI| v3.0.0          |
 | NSIS     | 3.x (installer) |
 
 ## Quick Start
 
 ```bash
-# Install Wails CLI
-go install github.com/wailsapp/wails/v2/cmd/wails@latest
+# Linux (Fedora) system dependencies for Wails v3 (GTK4 + WebKitGTK 6.0)
+sudo dnf install gtk4-devel webkitgtk6.0-devel
+
+# Install Wails v3 CLI (CGO_ENABLED=0 avoids needing GTK headers just to build the CLI)
+CGO_ENABLED=0 go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
 
 # Install NSIS for the Windows installer (or download it from nsis.sourceforge.io)
 winget install --id NSIS.NSIS -e
 # Reopen the terminal so `makensis` is on PATH
 
 # The linked editor library lives in a sibling repo; install its dependencies once.
-cd ../text-rich-editor/editor-ts && npm install && cd ../../task-todo
+cd ../text-rich-editor/editor-ts && npm install && cd ../../kantick
 
-# Install frontend dependencies
-cd frontend && npm install && cd ..
+# Frontend dependencies are installed automatically by the Wails tasks (or: cd frontend && npm install)
 
 # Run in development mode
-wails dev
+wails3 dev
 
 # Build for production
-wails build
+wails3 build
 
 # Build the per-user NSIS installer (requires makensis)
-wails build -nsis -installscope user -webview2 download
-# -> build\bin\KanTick-amd64-installer.exe
+wails3 task windows:package INSTALL_SCOPE=user
+# -> bin/KanTick-amd64-installer.exe
 ```
 
 The installer installs under `%LOCALAPPDATA%\Programs\KanTick`, creates Start Menu and Desktop
@@ -58,17 +60,17 @@ app, shortcuts and `%APPDATA%\KanTick\WebView2`, keeping `app.db` and `attachmen
 
 ### Fedora / Linux (RPM)
 
-Wails does not generate a Linux installer automatically; the repo includes an x86_64 Fedora
-packaging setup (`packaging/fedora/` and `packaging/linux/KanTick.desktop`). On a current Fedora
-host with WebKit2GTK 4.1:
+Wails v3 generates Linux packages through its Taskfile recipes; the repo also keeps an x86_64
+Fedora packaging setup (`packaging/fedora/` and `packaging/linux/KanTick.desktop`). On a current
+Fedora host with GTK4 + WebKitGTK 6.0:
 
 ```bash
-sudo dnf install golang gcc pkgconf-pkg-config gtk3-devel \
-  webkit2gtk4.1-devel nodejs npm rpm-build
-go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.3
+sudo dnf install golang gcc pkgconf-pkg-config gtk4-devel \
+  webkitgtk6.0-devel nodejs npm rpm-build
+CGO_ENABLED=0 go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
 export PATH="$HOME/go/bin:$PATH"
 
-# Builds KanTick with -tags webkit2_41 and packages it into an RPM
+# Builds KanTick (GTK4 + WebKitGTK 6.0) and packages it into an RPM
 bash packaging/fedora/build-rpm.sh
 
 sudo dnf install ./build/rpm/RPMS/x86_64/kantick-*.rpm
@@ -80,29 +82,30 @@ The RPM installs `/usr/bin/KanTick`, `KanTick.desktop` and the icons. App data l
 ### Debian / Ubuntu (.deb)
 
 The same Linux assets are packaged as a `.deb` for current Debian/Ubuntu releases
-(WebKit2GTK 4.1):
+(GTK4 + WebKitGTK 6.0):
 
 ```bash
-sudo apt install golang gcc pkg-config libgtk-3-dev \
-  libwebkit2gtk-4.1-dev nodejs npm dpkg-dev
-go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.3
+sudo apt install golang gcc pkg-config libgtk-4-dev \
+  libwebkitgtk-6.0-dev nodejs npm dpkg-dev
+CGO_ENABLED=0 go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
 export PATH="$HOME/go/bin:$PATH"
 
 bash packaging/debian/build-deb.sh
 sudo apt install ./build/deb/kantick_<version>_amd64.deb
 ```
 
-The script requires `webkit2gtk-4.1` through `pkg-config`, builds with `-tags webkit2_41` and
-declares `libwebkit2gtk-4.1-0` plus `libgtk-3-0t64 | libgtk-3-0`. The `.deb` installs
-`/usr/bin/KanTick`, `KanTick.desktop` and the icons, and leaves `~/.config/KanTick/` untouched on
-removal.
+The script requires `gtk4` and `webkitgtk-6.0` through `pkg-config` and declares
+`libgtk-4-1` plus `libwebkitgtk-6.0-4`. The `.deb` installs `/usr/bin/KanTick`,
+`KanTick.desktop` and the icons, and leaves `~/.config/KanTick/` untouched on removal.
 
 ## Project Structure
 
 ```
 .
-├── app.go                  # Wails application bindings
-├── main.go                 # Entry point (Wails runtime setup)
+├── app.go                  # Wails service bindings (ServiceStartup/ServiceShutdown)
+├── main.go                 # Entry point (Wails v3 app, window, asset middleware)
+├── build/                  # Wails v3 config.yml, Taskfiles and packaging assets
+├── Taskfile.yml            # Wails v3 task runner entry point
 ├── internal/
 │   ├── db/                 # SQLite database layer
 │   │   ├── db.go           # Connection & setup
@@ -120,9 +123,8 @@ removal.
 │   ├── fedora/             # RPM spec + Fedora build script
 │   └── linux/KanTick.desktop
 ├── docs/ARCHITECTURE.md    # Architecture, conventions and verification
-├── third_party/
-│   └── go-webview2/        # Parche local: Focus() no cierra la app tras diálogos nativos
 ├── frontend/
+│   ├── bindings/           # Auto-generated Wails v3 bindings (do not edit by hand)
 │   └── src/
 │       ├── App.svelte              # Root component (app shell)
 │       ├── app.css                 # Design tokens + base component classes
@@ -137,8 +139,7 @@ removal.
 │           ├── services/           # Typed wrappers over Wails bindings
 │           ├── stores/             # Svelte 5 runes stores
 │           ├── utils/              # Pure helpers (richText, imageOptimize…)
-│           ├── charts/             # Chart.js components
-│           └── wailsjs/            # Auto-generated Wails bindings
+│           └── charts/             # Chart.js components
 ```
 
 ## Rich text descriptions
@@ -155,9 +156,10 @@ schema change). The editor is a headless library linked from `frontend/package.j
 
 ## WebView2 patch
 
-`third_party/go-webview2` replaces the upstream module (`replace` in `go.mod`) to ignore the
-`E_INVALIDARG` that `MoveFocus` returns after closing a native file dialog on some WebView2 versions.
-Without this patch, Wails called `os.Exit(1)` when picking an image to upload.
+Wails v3.0.0 ships its own WebView2 implementation (with its own handling of the
+`E_INVALIDARG` that `MoveFocus` can return after closing a native file dialog), so the
+previous local `go-webview2` replacement and `third_party/` directory are no longer needed
+and were removed during the v3 migration.
 
 ## App Data Location
 
@@ -178,42 +180,46 @@ single-instance lock and its own window title, so testing never touches the real
 
 ```bash
 # Production: data in %APPDATA%/KanTick, title "KanTick v0.0.1"
-wails build
+wails3 build
 
 # Test: data in %APPDATA%/KanTick-test, title "KanTick v0.0.1 (test)"
-wails build -ldflags "-X main.profile=test" -o KanTick-test.exe
+# (rebuild the frontend/bindings first, then use go build for custom ldflags)
+wails3 task common:build:frontend
+GOOS=windows go build -tags production -ldflags "-X main.profile=test" -o bin/KanTick-test.exe .
+# On Linux (with GTK4/WebKitGTK 6.0 devel installed):
+go build -tags production -ldflags "-X main.profile=test" -o bin/KanTick-test .
 ```
 
 The profile is baked in at build time (`-X main.profile=<name>`); any value other than `prod`
 uses `<value>` as directory suffix, instance-lock suffix and title suffix. The directories come
 from `internal/appdir`, so both the database and the attachments follow the same profile.
 
-The app version has a single source of truth: `info.productVersion` in `wails.json` (currently
-`0.0.1`). Wails uses it for the Windows executable/installer metadata, `main.go` embeds and reads
-it for the title and Settings, and the Fedora/Debian packaging scripts read it too. To bump the
-version, change only that value in `wails.json`.
+The app version is read from `info.productVersion` in `wails.json` (currently `0.0.1`) by
+`main.go` (title and Settings), the Fedora/Debian packaging scripts and the release workflow.
+Wails v3 package metadata is configured in `build/config.yml` (`info.version`), so keep both
+values in sync when bumping the version.
 
-For ad-hoc builds you can still override the UI/title version with
-`-ldflags "-X main.version=0.1.0"` (metadata and packages keep `wails.json`):
+For ad-hoc builds you can override the UI/title version with
+`-ldflags "-X main.version=0.1.0"` after building the frontend (`wails3 task common:build:frontend`):
 
 ```bash
-wails build -ldflags "-X main.version=0.1.0"
+go build -tags production -ldflags "-X main.version=0.1.0" -o bin/KanTick .
 # Combined with the test profile:
-wails build -ldflags "-X main.profile=test -X main.version=0.1.0" -o KanTick-test.exe
+go build -tags production -ldflags "-X main.profile=test -X main.version=0.1.0" -o bin/KanTick-test .
 ```
 
 ### GitHub release (all packages)
 
 `.github/workflows/release.yml` builds every package on a tag push:
 
-- Windows: `KanTick-v<version>-windows-amd64-installer.exe` and portable `KanTick-v<version>-windows-amd64.exe`.
-- Debian/Ubuntu: `.deb` for current releases with WebKit2GTK 4.1 (built on Ubuntu 24.04).
+- Windows: `KanTick-v<version>-windows-amd64-installer.exe` (instalador NSIS).
+- Debian/Ubuntu: `.deb` for current releases with GTK4 + WebKitGTK 6.0 (built on Ubuntu 24.04).
 - Fedora: `kantick-<version>-*.x86_64.rpm`.
 
 To release a new version:
 
 ```bash
-# 1. Bump info.productVersion in wails.json and commit
+# 1. Bump info.productVersion in wails.json, build/config.yml info.version and commit
 # 2. Tag exactly with a leading v and push the tag
 git tag v0.0.1
 git push origin v0.0.1
@@ -227,7 +233,7 @@ To point a single run at another directory without rebuilding (PowerShell):
 
 ```powershell
 $env:TASK_TODO_DATA_DIR = "D:\tmp\kantick-scratch"
-.\build\bin\KanTick-test.exe
+.\bin\KanTick-test.exe
 ```
 
 ## Development

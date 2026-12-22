@@ -86,8 +86,8 @@ type BoardTask struct {
 }
 
 // TaskListResult is the payload returned to the frontend for task listings.
-// Wails v2 bindings only support a single return value plus error, so the
-// tasks and the total count travel together in one struct.
+// The tasks and the total count travel together in one struct so the binding
+// has a single return value plus optional error.
 type TaskListResult struct {
 	Tasks []BoardTask `json:"tasks"`
 	Total int         `json:"total"`

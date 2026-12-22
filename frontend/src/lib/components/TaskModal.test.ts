@@ -9,7 +9,7 @@ const deleteTaskTime = vi.fn();
 const previewTimerSession = vi.fn();
 const saveTimerSession = vi.fn();
 
-vi.mock('../../lib/wailsjs/wailsjs/go/main/App', () => ({
+vi.mock('../../../bindings/task-todo/app', () => ({
   GetTaskChanges: (...args: unknown[]) => getTaskChanges(...args),
   GetTaskTimeEntries: (...args: unknown[]) => getTaskTimeEntries(...args),
   AddTaskTime: (...args: unknown[]) => addTaskTime(...args),
@@ -24,7 +24,7 @@ vi.mock('../../lib/wailsjs/wailsjs/go/main/App', () => ({
 
 import TaskModal from './TaskModal.svelte';
 import TimerPendingDialog from './TimerPendingDialog.svelte';
-import { models } from '../../lib/wailsjs/wailsjs/go/models';
+import * as models from '../../../bindings/task-todo/internal/models';
 import { isTimerActive, isTimerRunning, resetTimerState } from '../stores/timer.svelte.ts';
 import { todayISO } from '../utils/dates';
 
@@ -548,7 +548,9 @@ describe('TaskModal', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
     await waitFor(() => expect(onSave).toHaveBeenCalled());
     expect(onSave.mock.calls[0][0].archived).toBe(true);
-    expect(onSave.mock.calls[0][0].total_seconds).toBeUndefined();
+    // Wails v3 model constructors initialize missing numeric fields to 0;
+    // UpdateTask ignores total_seconds (time entries own the task total).
+    expect(onSave.mock.calls[0][0].total_seconds).toBe(0);
   });
 
   it('reloads history every time the history tab is opened', async () => {

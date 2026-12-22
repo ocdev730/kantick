@@ -4,7 +4,7 @@ const previewTimerSession = vi.fn();
 const saveTimerSession = vi.fn();
 const addTaskTime = vi.fn();
 
-vi.mock('../../lib/wailsjs/wailsjs/go/main/App', () => ({
+vi.mock('../../../bindings/task-todo/app', () => ({
   PreviewTimerSession: (...args: unknown[]) => previewTimerSession(...args),
   SaveTimerSession: (...args: unknown[]) => saveTimerSession(...args),
   AddTaskTime: (...args: unknown[]) => addTaskTime(...args),

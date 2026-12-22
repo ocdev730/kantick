@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { models } from '../../lib/wailsjs/wailsjs/go/models';
+  import * as models from '../../../bindings/task-todo/internal/models';
   import { addTaskTime, deleteTaskTime, updateTaskTime } from '../services/tasks';
   import { toastError, toastSuccess } from '../stores/toasts.svelte.ts';
   import { errorMessage } from '../utils/errors';

@@ -3,12 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const deleteTaskTime = vi.fn();
 
-vi.mock('../../lib/wailsjs/wailsjs/go/main/App', () => ({
+vi.mock('../../../bindings/task-todo/app', () => ({
   DeleteTaskTime: (...args: unknown[]) => deleteTaskTime(...args),
 }));
 
 import TaskTimePanel from './TaskTimePanel.svelte';
-import { models } from '../../lib/wailsjs/wailsjs/go/models';
+import * as models from '../../../bindings/task-todo/internal/models';
 
 const entry = new models.TimeEntry({
   id: 10,

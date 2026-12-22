@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import * as App from '../../wailsjs/wailsjs/go/main/App';
-  import { models } from '../../wailsjs/wailsjs/go/models';
+  import * as App from '../../../../bindings/task-todo/app';
+  import * as models from '../../../../bindings/task-todo/internal/models';
   import { toastError, toastSuccess } from '../../stores/toasts.svelte.ts';
   import ConfirmDialog from '../ConfirmDialog.svelte';
   import Modal from '../../ui/Modal.svelte';

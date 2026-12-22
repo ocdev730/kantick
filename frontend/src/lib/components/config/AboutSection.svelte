@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import * as App from '../../wailsjs/wailsjs/go/main/App';
+  import * as App from '../../../../bindings/task-todo/app';
   import { THIRD_PARTY_LIBRARIES } from '../../thirdParty';
   import { t } from '../../i18n/index.svelte.ts';
 

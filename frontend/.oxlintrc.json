@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "ignorePatterns": ["dist/**", "node_modules/**", ".svelte-kit/**", "src/lib/wailsjs/**"],
+  "ignorePatterns": ["dist/**", "node_modules/**", ".svelte-kit/**", "bindings/**"],
   "rules": {
     "typescript/no-explicit-any": "warn",
     "no-unused-vars": ["warn", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }]
