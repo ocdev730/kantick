@@ -587,10 +587,42 @@ describe('RichEditor con controller', () => {
     const { container } = await mountFocused(TABLE_VALUE);
     await waitFor(() => expect(tableToolbar()).not.toBeNull());
 
+    const menuTriggerFor: Record<string, string> = {
+      'Insertar fila arriba': 'Fila',
+      'Insertar fila abajo': 'Fila',
+      'Eliminar fila': 'Fila',
+      'Insertar columna a la izquierda': 'Columna',
+      'Insertar columna a la derecha': 'Columna',
+      'Eliminar columna': 'Columna',
+      'Combinar con la celda derecha': 'Combinar',
+      'Combinar con la celda de abajo': 'Combinar',
+      'Dividir celda': 'Combinar',
+      'Ancho de tabla 25%': 'Ancho de tabla',
+      'Ancho de tabla 50%': 'Ancho de tabla',
+      'Ancho de tabla 75%': 'Ancho de tabla',
+      'Ancho de tabla 100%': 'Ancho de tabla',
+      'Alinear tabla a la izquierda': 'Más acciones de tabla',
+      'Centrar tabla': 'Más acciones de tabla',
+      'Alinear tabla a la derecha': 'Más acciones de tabla',
+      'Eliminar tabla': 'Más acciones de tabla',
+    };
+
     const clickTool = async (label: string) => {
-      const button = tableToolbar()?.querySelector(
+      let button = tableToolbar()?.querySelector(
         `button[aria-label="${label}"]`,
       ) as HTMLButtonElement | null;
+      if (!button) {
+        const trigger = menuTriggerFor[label];
+        expect(trigger, `no menu trigger mapped for ${label}`).toBeTruthy();
+        const triggerButton = tableToolbar()?.querySelector(
+          `button[aria-label="${trigger}"]`,
+        ) as HTMLButtonElement | null;
+        expect(triggerButton, `missing toolbar menu ${trigger}`).not.toBeNull();
+        await fireEvent.click(triggerButton!);
+        button = tableToolbar()?.querySelector(
+          `button[aria-label="${label}"]`,
+        ) as HTMLButtonElement | null;
+      }
       expect(button, `missing toolbar button ${label}`).not.toBeNull();
       await fireEvent.click(button!);
     };
