@@ -79,3 +79,4 @@ docs/presentation/
 
 # Local agent/MCP tooling config
 .pi/
+frontend/package.json.md5
