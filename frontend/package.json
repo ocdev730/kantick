@@ -41,6 +41,6 @@
     "dompurify": "^3.4.8",
     "emojibase": "^18.0.0",
     "emojibase-data": "^18.0.0",
-    "text-rich-editor-ts": "file:vendor/text-rich-editor-ts-0.3.0.tgz"
+    "text-rich-editor-ts": "file:vendor/text-rich-editor-ts-0.3.1.tgz"
   }
 }

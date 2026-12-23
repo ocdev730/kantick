@@ -204,8 +204,8 @@ by NSIS (`$INSTDIR\licenses`), RPM (`%{_licensedir}/kantick`) and DEB
 
 ## Rich text editor (vendored tarball)
 
-The editor library is vendored as `frontend/vendor/text-rich-editor-ts-0.3.0.tgz` and declared in
-`frontend/package.json` with `file:vendor/text-rich-editor-ts-0.3.0.tgz`. This keeps the project
+The editor library is vendored as `frontend/vendor/text-rich-editor-ts-0.3.1.tgz` and declared in
+`frontend/package.json` with `file:vendor/text-rich-editor-ts-0.3.1.tgz`. This keeps the project
 self-contained: no sibling repo is needed to install, build or run tests. To update it, run
 `npm pack --pack-destination <kantick>/frontend/vendor` in the editor repo, update the file path
 in `frontend/package.json` and run `npm install`.

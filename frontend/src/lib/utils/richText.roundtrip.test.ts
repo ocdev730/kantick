@@ -167,4 +167,28 @@ describe('round-trip con la librería', () => {
     expect(table.content[0]?.content[2]?.content?.[0]?.text).toBe('B');
     expect(table.content[1]?.content[0]?.content?.[0]?.text).toBe('C');
   });
+
+  it('conserva un hard_break sin duplicarlo al guardar y sanitizar', () => {
+    const json = htmlToDocJSON('<p>a<br>b</p>');
+    const html = toHtml(json);
+    expect(html).toContain('a<br>b');
+    expect(html).not.toContain('</br>');
+    const sanitized = sanitizeHtml(html);
+    expect(sanitized).toContain('a<br>b');
+    expect(toHtml(htmlToDocJSON(sanitized))).toBe(html);
+  });
+
+  it('conserva un hard_break dentro de una celda de tabla sin duplicarlo', () => {
+    const source =
+      '<table class="pm-table" data-pm-type="table"><tbody>' +
+      '<tr data-pm-type="table_row"><td data-pm-type="table_cell">E1<br>E1b</td></tr>' +
+      '</tbody></table>';
+    const json = htmlToDocJSON(source);
+    const html = toHtml(json);
+    expect(html).toContain('E1<br>E1b');
+    expect(html).not.toContain('</br>');
+    const sanitized = sanitizeHtml(html);
+    expect(sanitized).toContain('E1<br>E1b');
+    expect(toHtml(htmlToDocJSON(sanitized))).toBe(html);
+  });
 });
