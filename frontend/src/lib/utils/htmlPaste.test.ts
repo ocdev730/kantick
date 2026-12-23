@@ -92,4 +92,85 @@ describe('pegar HTML estructurado', () => {
     expect(parseClipboardBlocks('<p></p>', editor.state.schema)).toEqual([]);
     expect(parseClipboardBlocks('<div><br></div>', editor.state.schema)).toEqual([]);
   });
+
+  it('pega una tabla en un párrafo vacío y conserva los párrafos de borde', () => {
+    const { editor, parent } = setup('<p></p>');
+    selectCollapsed(editor, '');
+    const html =
+      '<table><tbody><tr><th>H1</th><th>H2</th></tr><tr><td>A</td><td>B</td></tr></tbody></table>';
+    const blocks = parseClipboardBlocks(html, editor.state.schema);
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]?.type.name).toBe('table');
+    const tr = pasteBlocksTransaction(editor.state, blocks);
+    expect(tr).not.toBeNull();
+    editor.view.dispatch(tr!);
+    const children = Array.from(parent.querySelectorAll('.pm-editor > *'));
+    expect(children.map((element) => element.tagName)).toEqual(['P', 'TABLE', 'P']);
+    const table = parent.querySelector('.pm-editor table.pm-table')!;
+    expect(table.querySelectorAll('tr')).toHaveLength(2);
+    expect(table.querySelectorAll('th')).toHaveLength(2);
+    expect(table.querySelectorAll('td')).toHaveLength(2);
+  });
+
+  it('pega una tabla en el medio de un párrafo', () => {
+    const { editor, parent } = setup('<p>Hola mundo</p>');
+    selectCollapsed(editor, 'Hola', 3);
+    const blocks = parseClipboardBlocks('<table><tr><td>X</td></tr></table>', editor.state.schema);
+    const tr = pasteBlocksTransaction(editor.state, blocks);
+    expect(tr).not.toBeNull();
+    editor.view.dispatch(tr!);
+    const children = Array.from(parent.querySelectorAll('.pm-editor > *'));
+    expect(children.map((element) => element.tagName)).toEqual(['P', 'TABLE', 'P']);
+    const paragraphs = parent.querySelectorAll('.pm-editor > p');
+    expect(paragraphs[0]?.textContent).toBe('Hol');
+    expect(paragraphs[1]?.textContent).toBe('a mundo');
+    expect(parent.querySelector('.pm-editor table.pm-table')?.textContent).toBe('X');
+  });
+
+  it('pega una tabla dentro de una celda sin anidar tablas', () => {
+    const { editor, parent } = setup(
+      '<table data-pm-type="table"><tbody><tr data-pm-type="table_row"><td data-pm-type="table_cell">A</td></tr></tbody></table>',
+    );
+    selectCollapsed(editor, 'A', 0);
+    const blocks = parseClipboardBlocks('<table><tr><td>B</td></tr></table>', editor.state.schema);
+    const tr = pasteBlocksTransaction(editor.state, blocks);
+    expect(tr).not.toBeNull();
+    editor.view.dispatch(tr!);
+    expect(parent.querySelectorAll('.pm-editor table')).toHaveLength(1);
+    const cell = parent.querySelector('.pm-editor table td');
+    expect(cell?.textContent).toBe('BA');
+  });
+
+  it('copia una tabla completa como HTML de tabla válido y texto con tabs', () => {
+    const { editor } = setup(
+      '<table class="pm-table" data-width="50" data-align="center" data-pm-type="table"><tbody>' +
+        '<tr data-pm-type="table_row"><th data-pm-type="table_cell">H</th><th data-pm-type="table_cell">B</th></tr>' +
+        '<tr data-pm-type="table_row"><td data-pm-type="table_cell">C</td><td data-pm-type="table_cell">D</td></tr>' +
+        '</tbody></table>',
+    );
+    editor.view.dispatch(
+      editor.state.tr.setSelection(new TextSelection(0, editor.state.doc.content.size)),
+    );
+    const payload = editor.getSelectionClipboard();
+    expect(payload.html).toContain('<table class="pm-table" data-width="50" data-align="center">');
+    expect(payload.html).toContain('<tbody><tr><th>H</th><th>B</th></tr>');
+    expect(payload.html).toContain('<tr><td>C</td><td>D</td></tr></tbody></table>');
+    expect(payload.plainText).toBe('H\tB\nC\tD');
+  });
+
+  it('borra el texto de una celda sin invalizar la tabla', () => {
+    const { editor, parent } = setup(
+      '<table data-pm-type="table"><tbody><tr data-pm-type="table_row"><td data-pm-type="table_cell">A</td><td data-pm-type="table_cell">B</td></tr></tbody></table>',
+    );
+    const first = collectTextblocks(editor.state.doc.content, 0, [])[0]!;
+    editor.view.dispatch(
+      editor.state.tr.setSelection(
+        new TextSelection(first.contentStart, first.contentStart + first.contentSize),
+      ),
+    );
+    editor.deleteSelection(false);
+    expect(parent.querySelectorAll('.pm-editor table')).toHaveLength(1);
+    expect(parent.querySelectorAll('.pm-editor table td')).toHaveLength(2);
+    expect(parent.querySelector('.pm-editor table td')?.textContent).toBe('');
+  });
 });

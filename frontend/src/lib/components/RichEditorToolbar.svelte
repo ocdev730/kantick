@@ -29,6 +29,9 @@
   } = $props();
 
   const ts = $derived(toolbarState ?? EMPTY_TOOLBAR_STATE);
+  // Inside a table cell, block-level changes would corrupt the table structure:
+  // keep only inline formatting (marks, link, code) and the table button.
+  const inTable = $derived(ts.blockType === 'table_cell');
 
   const blockValue = $derived(
     ts.inBlockquote
@@ -91,7 +94,7 @@
   <select
     aria-label={t('editor.paragraphStyle')}
     title={t('editor.paragraphStyle')}
-    {disabled}
+    disabled={disabled || inTable}
     value={blockValue}
     onchange={(e) => actions.onBlock((e.target as HTMLSelectElement).value)}
     class="select select-sm w-auto max-w-[9.5rem]"
@@ -100,7 +103,7 @@
     <option value="h1">{t('editor.h1')}</option>
     <option value="h2">{t('editor.h2')}</option>
     <option value="h3">{t('editor.h3')}</option>
-    <option value="blockquote">{t('editor.quote')}</option>
+    <option value="blockquote" disabled={inTable}>{t('editor.quote')}</option>
   </select>
 
   <span class="mx-0.5 h-5 w-px" style="background: var(--border)" aria-hidden="true"></span>
@@ -125,7 +128,7 @@
     label={t('editor.codeBlockTitle')}
     title={t('editor.codeBlockTitle')}
     small
-    {disabled}
+    disabled={disabled || inTable}
     onclick={actions.onCodeBlock}
   />
 
@@ -151,7 +154,7 @@
       aria-label={t(l.labelKey)}
       title={withShortcut(l.labelKey, l.shortcut)}
       aria-pressed={ts.listKind === l.kind}
-      {disabled}
+      disabled={disabled || inTable}
       onmousedown={preventBlur}
       onclick={() => actions.onList(l.kind)}
     >
@@ -164,7 +167,7 @@
     class="icon-btn icon-btn-sm"
     aria-label={t('editor.indentList')}
     title={withShortcut('editor.indentList', 'Tab')}
-    disabled={disabled || !ts.canIndent}
+    disabled={disabled || inTable || !ts.canIndent}
     onmousedown={preventBlur}
     onclick={actions.onIndent}
   >
@@ -175,7 +178,7 @@
     class="icon-btn icon-btn-sm"
     aria-label={t('editor.outdentList')}
     title={withShortcut('editor.outdentList', 'Shift+Tab')}
-    disabled={disabled || !ts.canOutdent}
+    disabled={disabled || inTable || !ts.canOutdent}
     onmousedown={preventBlur}
     onclick={actions.onOutdent}
   >
@@ -187,8 +190,17 @@
     label={t('editor.image')}
     title={t('editor.image')}
     small
-    {disabled}
+    disabled={disabled || inTable}
     onclick={actions.onImage}
+  />
+
+  <IconButton
+    icon="table"
+    label={t('editor.tableInsert')}
+    title={t('editor.tableInsert')}
+    small
+    {disabled}
+    onclick={actions.onTable}
   />
 
   <span class="mx-0.5 h-5 w-px" style="background: var(--border)" aria-hidden="true"></span>

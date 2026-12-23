@@ -11,6 +11,7 @@
   import {
     EMPTY_TOOLBAR_STATE,
     type ActiveCodeBlock,
+    type ActiveTable,
     type EditorSnapshot,
     type RichEditorController,
     type SelectedImage,
@@ -33,6 +34,8 @@
   import LinkDialog from './LinkDialog.svelte';
   import CodeBlockDialog from './CodeBlockDialog.svelte';
   import CodeBlockToolbar from './CodeBlockToolbar.svelte';
+  import TableDialog from './TableDialog.svelte';
+  import TableToolbar from './TableToolbar.svelte';
   import EditorContextMenu from './EditorContextMenu.svelte';
   import { portal, portalTo } from '../ui/portal';
   import { t } from '../i18n/index.svelte.ts';
@@ -88,6 +91,7 @@
   let showAltDialog = $state(false);
   let showCodeDialog = $state(false);
   let codeDialogInitialText = $state('');
+  let showTableDialog = $state(false);
   let contextMenu = $state<{ x: number; y: number } | null>(null);
 
   // Floating image toolbar (selected block image)
@@ -97,15 +101,20 @@
   // Floating code block toolbar
   let codeToolbarEl = $state<HTMLDivElement | null>(null);
   let codeToolbarPos = $state({ top: 0, left: 0 });
+  // Floating table toolbar (active table cell)
+  let tableToolbarEl = $state<HTMLDivElement | null>(null);
+  let tableToolbarPos = $state({ top: 0, left: 0 });
   let editorFocused = $state(false);
   let showNodeOutlines = $state(false);
   let codeCopied = $state(false);
   let copyResetTimer: ReturnType<typeof setTimeout> | undefined;
-  let blockDrag: { index: number; type: 'code_block' | 'block_image' } | null = null;
+  type BlockDragType = 'code_block' | 'block_image' | 'table';
+  let blockDrag: { index: number; type: BlockDragType } | null = null;
 
   let toolbarState = $state.raw<ToolbarState>(EMPTY_TOOLBAR_STATE);
   let selectedImage = $state.raw<SelectedImage | null>(null);
   let activeCodeBlock = $state.raw<ActiveCodeBlock | null>(null);
+  let activeTable = $state.raw<ActiveTable | null>(null);
   let blockCount = $state(0);
   const isReadOnly = $derived(readonly);
   const toolbarDisabled = $derived(isReadOnly || !ready);
@@ -114,11 +123,29 @@
   );
   const canMoveCodeUp = $derived(codeBlockIndex !== null && codeBlockIndex > 0);
   const canMoveCodeDown = $derived(codeBlockIndex !== null && codeBlockIndex < blockCount - 1);
+  const tableIndex = $derived(
+    activeTable && activeTable.tablePathIndex === 0 ? activeTable.tableIndex : null,
+  );
+  const canMoveTableUp = $derived(tableIndex !== null && tableIndex > 0);
+  const canMoveTableDown = $derived(tableIndex !== null && tableIndex < blockCount - 1);
   const showCodeToolbar = $derived(
     Boolean(
       activeCodeBlock &&
       ready &&
       !isReadOnly &&
+      !showCodeDialog &&
+      !showImageDialog &&
+      !showLinkDialog &&
+      !showAltDialog &&
+      editorFocused,
+    ),
+  );
+  const showTableToolbar = $derived(
+    Boolean(
+      activeTable &&
+      ready &&
+      !isReadOnly &&
+      !showTableDialog &&
       !showCodeDialog &&
       !showImageDialog &&
       !showLinkDialog &&
@@ -152,6 +179,7 @@
       toolbarState = snapshot.toolbar;
       selectedImage = snapshot.selectedImage;
       activeCodeBlock = snapshot.activeCodeBlock;
+      activeTable = snapshot.activeTable;
       blockCount = snapshot.blockCount;
       if (snapshot.state.doc === lastDoc) return;
       lastDoc = snapshot.state.doc;
@@ -198,6 +226,7 @@
         toolbarState = initialSnapshot.toolbar;
         selectedImage = initialSnapshot.selectedImage;
         activeCodeBlock = initialSnapshot.activeCodeBlock;
+        activeTable = initialSnapshot.activeTable;
         blockCount = initialSnapshot.blockCount;
         // What the editor represents is exactly the received `value`, even when
         // its canonical serialization differs (legacy plain-text description,
@@ -229,6 +258,7 @@
       toolbarState = EMPTY_TOOLBAR_STATE;
       selectedImage = null;
       activeCodeBlock = null;
+      activeTable = null;
       blockCount = 0;
       lastDoc = null;
       syncedValue = null;
@@ -283,6 +313,7 @@
       const target = event.target as Node | null;
       if (!target) return;
       if (codeToolbarEl?.contains(target)) return;
+      if (tableToolbarEl?.contains(target)) return;
       if (rootEl?.contains(target)) return;
       if (toolbarTarget?.contains(target)) return;
       editorFocused = false;
@@ -363,15 +394,18 @@
     }
   }
 
-  function startBlockDrag(event: DragEvent, index: number, type: 'code_block' | 'block_image') {
+  function startBlockDrag(event: DragEvent, index: number, type: BlockDragType) {
     blockDrag = { index, type };
     const dataTransfer = event.dataTransfer;
     if (dataTransfer) {
       try {
-        dataTransfer.setData(
-          type === 'block_image' ? 'application/x-tr-block-image' : 'application/x-tr-code-block',
-          String(index),
-        );
+        const mime =
+          type === 'block_image'
+            ? 'application/x-tr-block-image'
+            : type === 'table'
+              ? 'application/x-tr-table'
+              : 'application/x-tr-code-block';
+        dataTransfer.setData(mime, String(index));
         dataTransfer.effectAllowed = 'move';
       } catch {
         // Ignore dataTransfer implementations without custom types.
@@ -406,11 +440,15 @@
     startBlockDrag(event, selectedImage.index, 'block_image');
   }
 
-  function moveTopLevelBlock(
-    sourceIndex: number,
-    boundary: number,
-    type: 'code_block' | 'block_image',
-  ) {
+  function onTableDragStart(event: DragEvent) {
+    if (!controller || !activeTable || activeTable.tablePathIndex !== 0) {
+      event.preventDefault();
+      return;
+    }
+    startBlockDrag(event, activeTable.tableIndex, 'table');
+  }
+
+  function moveTopLevelBlock(sourceIndex: number, boundary: number, type: BlockDragType) {
     if (!controller) return;
     const source = controller.state.doc.content.child(sourceIndex);
     if (!source || source.type.name !== type) return;
@@ -479,6 +517,62 @@
       }
       const left = Math.max(gap, Math.min(window.innerWidth - box.width - gap, rect.left));
       codeToolbarPos = { top, left };
+    };
+    const schedule = () => {
+      if (scheduled) return;
+      scheduled = true;
+      void tick().then(update);
+    };
+    schedule();
+    window.addEventListener('scroll', schedule, true);
+    window.addEventListener('resize', schedule);
+    return () => {
+      window.removeEventListener('scroll', schedule, true);
+      window.removeEventListener('resize', schedule);
+    };
+  });
+
+  function tableDomElement(active: ActiveTable): HTMLElement | null {
+    const dom = viewDom;
+    if (!dom) return null;
+    const selection = window.getSelection();
+    const anchor = selection?.anchorNode;
+    if (anchor && dom.contains(anchor)) {
+      const element =
+        anchor.nodeType === Node.ELEMENT_NODE ? (anchor as HTMLElement) : anchor.parentElement;
+      const table = element?.closest('table.pm-table');
+      if (table && dom.contains(table)) return table as HTMLElement;
+    }
+    if (active.tablePathIndex === 0) {
+      const candidate = dom.children[active.tableIndex] as HTMLElement | undefined;
+      if (candidate?.tagName.toLowerCase() === 'table') return candidate;
+    }
+    return dom.querySelector<HTMLElement>('table.pm-table');
+  }
+
+  // Position the floating table toolbar next to its table, following scroll and
+  // resize while the selection stays inside a cell.
+  $effect(() => {
+    const active = activeTable;
+    const toolbar = tableToolbarEl;
+    if (!showTableToolbar || !active || !viewDom || !toolbar) return;
+    let scheduled = false;
+    const update = () => {
+      scheduled = false;
+      const table = tableDomElement(active);
+      if (!table || !tableToolbarEl) return;
+      const rect = table.getBoundingClientRect();
+      const box = tableToolbarEl.getBoundingClientRect();
+      const gap = 8;
+      let top = rect.top - box.height - gap;
+      if (top < gap) {
+        top = Math.min(window.innerHeight - box.height - gap, rect.bottom + gap);
+      }
+      const left = Math.max(
+        gap,
+        Math.min(window.innerWidth - box.width - gap, rect.left + rect.width / 2 - box.width / 2),
+      );
+      tableToolbarPos = { top, left };
     };
     const schedule = () => {
       if (scheduled) return;
@@ -708,6 +802,30 @@
     if (controller.deleteCodeBlock()) editorFocused = true;
   }
 
+  function openTableDialog() {
+    showTableDialog = true;
+  }
+
+  function closeTableDialog() {
+    showTableDialog = false;
+  }
+
+  function insertTable(options: { rows: number; cols: number; headerRow: boolean }) {
+    if (!controller) return;
+    const ok = controller.insertTable(options);
+    if (!ok) return;
+    showTableDialog = false;
+    void tick().then(() => {
+      controller?.focus();
+      editorFocused = true;
+    });
+  }
+
+  function runTableAction(action: (c: RichEditorController) => boolean) {
+    if (!controller) return;
+    if (action(controller)) editorFocused = true;
+  }
+
   function onUndo() {
     controller?.undo();
   }
@@ -797,6 +915,7 @@
     onOutdent,
     onLink: openLinkDialog,
     onImage: openImageDialog,
+    onTable: openTableDialog,
     onCodeBlock: openCodeBlockDialog,
     onUndo,
     onRedo,
@@ -1047,6 +1166,42 @@
   </div>
 {/if}
 
+{#if activeTable && showTableToolbar}
+  <div
+    bind:this={tableToolbarEl}
+    use:portal
+    class="fixed z-[70] flex max-w-[calc(100vw-1rem)] flex-wrap items-center gap-1 rounded-lg border p-1 shadow-xl"
+    style="top: {tableToolbarPos.top}px; left: {tableToolbarPos.left}px; border-color: var(--border); background: var(--bg-surface); color: var(--text)"
+    role="toolbar"
+    aria-label={t('editor.tableTools')}
+    data-table-toolbar
+  >
+    <TableToolbar
+      {activeTable}
+      canDrag={activeTable.tablePathIndex === 0}
+      canMoveUp={canMoveTableUp}
+      canMoveDown={canMoveTableDown}
+      onAddRowBefore={() => runTableAction((c) => c.addTableRow('before'))}
+      onAddRowAfter={() => runTableAction((c) => c.addTableRow('after'))}
+      onDeleteRow={() => runTableAction((c) => c.deleteTableRow())}
+      onAddColumnLeft={() => runTableAction((c) => c.addTableColumn('left'))}
+      onAddColumnRight={() => runTableAction((c) => c.addTableColumn('right'))}
+      onDeleteColumn={() => runTableAction((c) => c.deleteTableColumn())}
+      onMergeRight={() => runTableAction((c) => c.mergeTableCell('right'))}
+      onMergeDown={() => runTableAction((c) => c.mergeTableCell('down'))}
+      onSplitCell={() => runTableAction((c) => c.splitTableCell())}
+      onToggleHeaderRow={() => runTableAction((c) => c.toggleTableHeaderRow())}
+      onCellAlign={(align) => runTableAction((c) => c.setTableCellAlign(align))}
+      onTableWidth={(width) => runTableAction((c) => c.setTableWidth(width))}
+      onTableAlign={(align) => runTableAction((c) => c.setTableAlign(align))}
+      onMoveUp={() => runTableAction((c) => c.moveTable(-1))}
+      onMoveDown={() => runTableAction((c) => c.moveTable(1))}
+      onDragStart={onTableDragStart}
+      onDelete={() => runTableAction((c) => c.deleteTable())}
+    />
+  </div>
+{/if}
+
 <ImageDialog
   open={showImageDialog}
   mode={imageDialogMode}
@@ -1079,6 +1234,8 @@
   onClose={closeCodeBlockDialog}
   onInsert={insertCodeBlock}
 />
+
+<TableDialog open={showTableDialog} onClose={closeTableDialog} onInsert={insertTable} />
 
 {#if contextMenu}
   <EditorContextMenu
@@ -1291,5 +1448,73 @@
   }
   .editor-host-document :global(.pm-editor ul.pm-check-list li::before) {
     top: 0.42em;
+  }
+
+  /* Tables: KanTick light paper palette, widths and alignment from data attrs. */
+  .editor-host :global(.pm-editor table.pm-table) {
+    width: 100%;
+    margin: 0.65em 0;
+    border-collapse: collapse;
+    font-size: 0.95em;
+  }
+  .editor-host :global(.pm-editor table.pm-table[data-width='25']) {
+    width: 25%;
+  }
+  .editor-host :global(.pm-editor table.pm-table[data-width='50']) {
+    width: 50%;
+  }
+  .editor-host :global(.pm-editor table.pm-table[data-width='75']) {
+    width: 75%;
+  }
+  .editor-host :global(.pm-editor table.pm-table[data-width='100']) {
+    width: 100%;
+  }
+  .editor-host :global(.pm-editor table.pm-table[data-align='left']) {
+    margin-left: 0;
+    margin-right: auto;
+  }
+  .editor-host :global(.pm-editor table.pm-table[data-align='center']) {
+    margin-left: auto;
+    margin-right: auto;
+  }
+  .editor-host :global(.pm-editor table.pm-table[data-align='right']) {
+    margin-left: auto;
+    margin-right: 0;
+  }
+  .editor-host :global(.pm-editor table.pm-table th),
+  .editor-host :global(.pm-editor table.pm-table td) {
+    min-width: 2rem;
+    padding: 0.35rem 0.55rem;
+    border: 1px solid #d1d5db;
+    vertical-align: top;
+    text-align: left;
+  }
+  .editor-host :global(.pm-editor table.pm-table th) {
+    background: #e5e7eb;
+    font-weight: 600;
+  }
+  .editor-host :global(.pm-editor table.pm-table th[data-align='left']),
+  .editor-host :global(.pm-editor table.pm-table td[data-align='left']) {
+    text-align: left;
+  }
+  .editor-host :global(.pm-editor table.pm-table th[data-align='center']),
+  .editor-host :global(.pm-editor table.pm-table td[data-align='center']) {
+    text-align: center;
+  }
+  .editor-host :global(.pm-editor table.pm-table th[data-align='right']),
+  .editor-host :global(.pm-editor table.pm-table td[data-align='right']) {
+    text-align: right;
+  }
+  .editor-host :global(.pm-editor table.pm-table th.pm-empty),
+  .editor-host :global(.pm-editor table.pm-table td.pm-empty) {
+    min-height: 1.4em;
+  }
+  .editor-host :global(.pm-editor table.pm-table td:focus),
+  .editor-host :global(.pm-editor table.pm-table th:focus) {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+  .editor-host-document :global(.pm-editor table.pm-table) {
+    font-size: 1em;
   }
 </style>

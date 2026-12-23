@@ -121,7 +121,7 @@ describe('RichEditor con controller', () => {
       const blocks = Array.from(editor.children).map((element) =>
         element.tagName === 'IMG' ? 'IMG' : element.textContent,
       );
-      expect(blocks).toEqual(['Hola', 'Fin', 'IMG']);
+      expect(blocks).toEqual(['Hola', 'Fin', 'IMG', '']);
     });
     expect(editor.querySelectorAll('img.pm-block-image')).toHaveLength(1);
     expect(editor.querySelector('img.pm-block-image')?.getAttribute('data-width')).toBe('50');
@@ -246,7 +246,7 @@ describe('RichEditor con controller', () => {
 
     await waitFor(() => {
       const blocks = Array.from(container.querySelectorAll('.pm-editor > *'));
-      expect(blocks.map((element) => element.tagName)).toEqual(['P', 'PRE']);
+      expect(blocks.map((element) => element.tagName)).toEqual(['P', 'PRE', 'P']);
     });
   });
 
@@ -265,12 +265,12 @@ describe('RichEditor con controller', () => {
     await fireEvent.click(down);
     await waitFor(() => {
       const blocks = Array.from(container.querySelectorAll('.pm-editor > *'));
-      expect(blocks.map((element) => element.tagName)).toEqual(['P', 'PRE']);
+      expect(blocks.map((element) => element.tagName)).toEqual(['P', 'PRE', 'P']);
     });
     await fireEvent.click(screen.getByLabelText('Mover arriba'));
     await waitFor(() => {
       const blocks = Array.from(container.querySelectorAll('.pm-editor > *'));
-      expect(blocks.map((element) => element.tagName)).toEqual(['PRE', 'P']);
+      expect(blocks.map((element) => element.tagName)).toEqual(['P', 'PRE', 'P', 'P']);
     });
   });
 
@@ -301,7 +301,7 @@ describe('RichEditor con controller', () => {
 
     await waitFor(() => {
       const blocks = Array.from(container.querySelectorAll('.pm-editor > *'));
-      expect(blocks.map((element) => element.tagName)).toEqual(['P', 'IMG']);
+      expect(blocks.map((element) => element.tagName)).toEqual(['P', 'IMG', 'P']);
     });
     expect(document.querySelector('[data-image-toolbar]')).not.toBeNull();
   });
@@ -535,5 +535,216 @@ describe('RichEditor con controller', () => {
     expect(screen.queryByLabelText('Negrita')).toBeNull();
     expect(document.querySelector('[data-image-toolbar]')).toBeNull();
     expect(container.querySelector('img.pm-block-image')?.getAttribute('data-align')).toBe('right');
+  });
+
+  const TABLE_VALUE =
+    '<table class="pm-table" data-width="100" data-align="left" data-pm-type="table">' +
+    '<tbody>' +
+    '<tr data-pm-type="table_row">' +
+    '<td data-pm-type="table_cell">A</td><td data-pm-type="table_cell">B</td>' +
+    '</tr>' +
+    '<tr data-pm-type="table_row">' +
+    '<td data-pm-type="table_cell">C</td><td data-pm-type="table_cell">D</td>' +
+    '</tr>' +
+    '</tbody></table>';
+
+  async function mountFocused(value: string, readonly = false) {
+    const rendered = render(RichEditor, { props: { value, readonly } });
+    await waitFor(() => expect(rendered.container.querySelector('.pm-editor')).not.toBeNull());
+    const editor = rendered.container.querySelector('.pm-editor') as HTMLElement;
+    editor.focus();
+    await fireEvent.focus(editor);
+    return rendered;
+  }
+
+  const tableToolbar = () => document.querySelector('[data-table-toolbar]') as HTMLElement | null;
+
+  it('inserta una tabla desde el diálogo y muestra su barra flotante', async () => {
+    const { container } = render(RichEditor, { props: { value: '<p>Hola</p>' } });
+    await waitFor(() => expect(container.querySelector('.pm-editor')).not.toBeNull());
+
+    await fireEvent.click(screen.getByLabelText('Insertar tabla'));
+    await waitFor(() => expect(document.getElementById('table-dialog-rows')).not.toBeNull());
+    const rows = document.getElementById('table-dialog-rows') as HTMLInputElement;
+    const cols = document.getElementById('table-dialog-cols') as HTMLInputElement;
+    const header = document.getElementById('table-dialog-header') as HTMLInputElement;
+    expect(header.checked).toBe(true);
+    await fireEvent.input(rows, { target: { value: '2' } });
+    await fireEvent.input(cols, { target: { value: '3' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Insertar' }));
+
+    await waitFor(() =>
+      expect(container.querySelector('.pm-editor table.pm-table')).not.toBeNull(),
+    );
+    const table = container.querySelector('.pm-editor table.pm-table') as HTMLElement;
+    expect(table.querySelectorAll('tbody > tr')).toHaveLength(2);
+    expect(table.querySelectorAll('tbody > tr:first-child th')).toHaveLength(3);
+    expect(table.querySelectorAll('tbody > tr:nth-child(2) td')).toHaveLength(3);
+    await waitFor(() => expect(tableToolbar()).not.toBeNull());
+  });
+
+  it('aplica acciones de tabla desde la barra flotante', async () => {
+    const { container } = await mountFocused(TABLE_VALUE);
+    await waitFor(() => expect(tableToolbar()).not.toBeNull());
+
+    const clickTool = async (label: string) => {
+      const button = tableToolbar()?.querySelector(
+        `button[aria-label="${label}"]`,
+      ) as HTMLButtonElement | null;
+      expect(button, `missing toolbar button ${label}`).not.toBeNull();
+      await fireEvent.click(button!);
+    };
+
+    // Active cell is A (row 0, col 0).
+    await clickTool('Insertar fila abajo');
+    await waitFor(() => expect(container.querySelectorAll('.pm-editor table tr')).toHaveLength(3));
+    await clickTool('Insertar columna a la derecha');
+    await waitFor(() =>
+      expect(container.querySelectorAll('.pm-editor table tr:first-child td')).toHaveLength(3),
+    );
+
+    // Selection is now in the new cell of the new row (row 1, col 1).
+    await clickTool('Fila de cabecera');
+    await waitFor(() =>
+      expect(container.querySelectorAll('.pm-editor table tr:nth-child(2) th')).toHaveLength(3),
+    );
+
+    await clickTool('Centrar celda');
+    await waitFor(() =>
+      expect(
+        container
+          .querySelector('.pm-editor table tr:nth-child(2) th:nth-child(2)')
+          ?.getAttribute('data-align'),
+      ).toBe('center'),
+    );
+
+    await clickTool('Ancho de tabla 50%');
+    await waitFor(() =>
+      expect(container.querySelector('.pm-editor table.pm-table')?.getAttribute('data-width')).toBe(
+        '50',
+      ),
+    );
+    await clickTool('Centrar tabla');
+    await waitFor(() =>
+      expect(container.querySelector('.pm-editor table.pm-table')?.getAttribute('data-align')).toBe(
+        'center',
+      ),
+    );
+
+    await clickTool('Combinar con la celda derecha');
+    await waitFor(() =>
+      expect(container.querySelectorAll('.pm-editor table tr:nth-child(2) > *')).toHaveLength(2),
+    );
+    expect(
+      container
+        .querySelector('.pm-editor table tr:nth-child(2) > *:nth-child(2)')
+        ?.getAttribute('colspan'),
+    ).toBe('2');
+
+    await clickTool('Dividir celda');
+    await waitFor(() =>
+      expect(container.querySelectorAll('.pm-editor table tr:nth-child(2) > *')).toHaveLength(3),
+    );
+
+    await clickTool('Combinar con la celda de abajo');
+    await waitFor(() =>
+      expect(
+        container
+          .querySelector('.pm-editor table tr:nth-child(2) > *:nth-child(2)')
+          ?.getAttribute('rowspan'),
+      ).toBe('2'),
+    );
+
+    await clickTool('Eliminar fila');
+    await waitFor(() => expect(container.querySelectorAll('.pm-editor table tr')).toHaveLength(2));
+    await clickTool('Eliminar columna');
+    await waitFor(() =>
+      expect(container.querySelectorAll('.pm-editor table tr:first-child > *')).toHaveLength(2),
+    );
+
+    await clickTool('Eliminar tabla');
+    await waitFor(() => expect(container.querySelector('.pm-editor table.pm-table')).toBeNull());
+    await waitFor(() => expect(tableToolbar()).toBeNull());
+  });
+
+  it('mueve la tabla arriba y abajo desde la barra flotante', async () => {
+    const { container } = await mountFocused(`${TABLE_VALUE}<p>Fin</p>`);
+    await waitFor(() => expect(tableToolbar()).not.toBeNull());
+
+    const clickTool = async (label: string) => {
+      const button = tableToolbar()?.querySelector(
+        `button[aria-label="${label}"]`,
+      ) as HTMLButtonElement | null;
+      expect(button, `missing toolbar button ${label}`).not.toBeNull();
+      await fireEvent.click(button!);
+    };
+
+    await clickTool('Mover tabla abajo');
+    await waitFor(() =>
+      expect(
+        Array.from(container.querySelectorAll('.pm-editor > *')).map((el) => el.tagName),
+      ).toEqual(['P', 'TABLE', 'P']),
+    );
+    await clickTool('Mover tabla arriba');
+    await waitFor(() =>
+      expect(
+        Array.from(container.querySelectorAll('.pm-editor > *')).map((el) => el.tagName),
+      ).toEqual(['P', 'TABLE', 'P', 'P']),
+    );
+  });
+
+  it('en solo lectura renderiza la tabla pero no muestra la barra de tabla', async () => {
+    const { container } = await mountFocused(TABLE_VALUE, true);
+    expect(container.querySelector('.pm-editor table.pm-table')).not.toBeNull();
+    expect(screen.queryByLabelText('Negrita')).toBeNull();
+    expect(tableToolbar()).toBeNull();
+  });
+
+  it('deshabilita los controles de bloque mientras el cursor está dentro de una tabla', async () => {
+    await mountFocused(TABLE_VALUE);
+    expect((screen.getByLabelText('Estilo de párrafo') as HTMLSelectElement).disabled).toBe(true);
+    expect((screen.getByLabelText('Lista con viñetas') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByLabelText('Insertar bloque de código') as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    expect((screen.getByLabelText('Insertar imagen') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByLabelText('Aumentar sangría') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByLabelText('Disminuir sangría') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByLabelText('Negrita') as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByLabelText('Insertar tabla') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('arrastra la tabla desde su barra para reordenarla a nivel superior', async () => {
+    const { container } = await mountFocused(`${TABLE_VALUE}<p>Fin</p>`);
+    await waitFor(() => expect(tableToolbar()).not.toBeNull());
+    const handle = tableToolbar()?.querySelector('[aria-label="Arrastrar tabla"]') as HTMLElement;
+    expect(handle).not.toBeNull();
+
+    const dataTransfer = {
+      effectAllowed: '',
+      dropEffect: '',
+      setData: vi.fn(),
+      getData: vi.fn(),
+    };
+    const dragStart = new Event('dragstart', { bubbles: true, cancelable: true });
+    Object.assign(dragStart, { dataTransfer });
+    handle.dispatchEvent(dragStart);
+
+    const target = container.querySelector('.pm-editor > p') as HTMLElement;
+    for (const type of ['dragover', 'drop']) {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.assign(event, { dataTransfer, clientY: 0 });
+      target.dispatchEvent(event);
+    }
+
+    await waitFor(() =>
+      expect(
+        Array.from(container.querySelectorAll('.pm-editor > *')).map((el) => el.tagName),
+      ).toEqual(['P', 'TABLE', 'P']),
+    );
+    expect((container.querySelector('.pm-editor table.pm-table') as HTMLElement).textContent).toBe(
+      'ABCD',
+    );
+    expect(tableToolbar()).not.toBeNull();
   });
 });

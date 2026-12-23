@@ -10,6 +10,7 @@ export interface ToolbarActions {
   onOutdent: () => void;
   onLink: () => void;
   onImage: () => void;
+  onTable: () => void;
   onCodeBlock: () => void;
   onUndo: () => void;
   onRedo: () => void;
@@ -26,6 +27,7 @@ export const EMPTY_TOOLBAR_ACTIONS: ToolbarActions = {
   onOutdent: noop,
   onLink: noop,
   onImage: noop,
+  onTable: noop,
   onCodeBlock: noop,
   onUndo: noop,
   onRedo: noop,

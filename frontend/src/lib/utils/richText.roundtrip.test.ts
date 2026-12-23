@@ -95,4 +95,76 @@ describe('round-trip con la librería', () => {
     expect(html).toContain('Texto');
     expect(html).toContain('data-pm-type="paragraph"');
   });
+
+  it('conserva tablas guardadas con encabezados, atributos y celdas combinadas', () => {
+    const source =
+      '<table class="pm-table" data-width="75" data-align="center" data-pm-type="table">' +
+      '<tbody>' +
+      '<tr data-pm-type="table_row">' +
+      '<th data-pm-type="table_cell" data-align="center">Encabezado</th>' +
+      '<th data-pm-type="table_cell">Otro</th>' +
+      '</tr>' +
+      '<tr data-pm-type="table_row">' +
+      '<td data-pm-type="table_cell" colspan="2" data-align="right">Celdas combinadas</td>' +
+      '</tr>' +
+      '<tr data-pm-type="table_row">' +
+      '<td data-pm-type="table_cell" rowspan="2">Vertical</td>' +
+      '<td data-pm-type="table_cell">A</td>' +
+      '</tr>' +
+      '<tr data-pm-type="table_row">' +
+      '<td data-pm-type="table_cell">B</td>' +
+      '</tr>' +
+      '</tbody></table>';
+    const json = htmlToDocJSON(source);
+    expect(json.content[0]).toMatchObject({
+      type: 'table',
+      attrs: { width: 75, align: 'center' },
+    });
+    const table = json.content[0] as unknown as {
+      content: { content?: { attrs?: Record<string, unknown> }[] }[];
+    };
+    expect(table.content).toHaveLength(4);
+    expect(table.content[0]?.content?.[0]?.attrs).toMatchObject({ header: true, align: 'center' });
+    expect(table.content[1]?.content?.[0]?.attrs).toMatchObject({ colspan: 2, align: 'right' });
+    expect(table.content[2]?.content?.[0]?.attrs).toMatchObject({ rowspan: 2 });
+
+    const html = toHtml(json);
+    expect(html).toContain('class="pm-table"');
+    expect(html).toContain('data-width="75"');
+    expect(html).toContain('data-align="center"');
+    expect(html).toContain('colspan="2"');
+    expect(html).toContain('rowspan="2"');
+    expect(html).toContain('<th');
+    expect(html).toContain('<td');
+
+    const sanitized = sanitizeHtml(html);
+    expect(sanitized).toContain('data-pm-type="table"');
+    expect(sanitized).toContain('colspan="2"');
+    expect(sanitized).toContain('rowspan="2"');
+    expect(sanitized).toContain('data-width="75"');
+    expect(sanitized).toContain('data-align="center"');
+    expect(toHtml(htmlToDocJSON(sanitized))).toBe(html);
+  });
+
+  it('normaliza los spans de una tabla externa a una grilla rectangular', () => {
+    const json = htmlToDocJSON(
+      '<table><tr><td colspan="2">A</td><td rowspan="2">B</td></tr><tr><td>C</td></tr></table>',
+    );
+    const table = json.content[0] as unknown as {
+      content: { content: { attrs?: Record<string, unknown>; content?: { text?: string }[] }[] }[];
+    };
+    expect(json.content[0]).toMatchObject({ type: 'table' });
+    expect(table.content).toHaveLength(2);
+    expect(table.content[0]?.content).toHaveLength(3);
+    expect(table.content[1]?.content).toHaveLength(3);
+    for (const row of table.content) {
+      for (const cell of row.content) {
+        expect(cell.attrs).toMatchObject({ colspan: 1, rowspan: 1 });
+      }
+    }
+    expect(table.content[0]?.content[0]?.content?.[0]?.text).toBe('A');
+    expect(table.content[0]?.content[1]?.content).toBeUndefined();
+    expect(table.content[0]?.content[2]?.content?.[0]?.text).toBe('B');
+    expect(table.content[1]?.content[0]?.content?.[0]?.text).toBe('C');
+  });
 });

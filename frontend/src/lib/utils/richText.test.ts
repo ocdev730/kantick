@@ -70,6 +70,13 @@ describe('htmlPlainText y countWords', () => {
     expect(countWords('<p><br></p>')).toBe(0);
     expect(countWords('')).toBe(0);
   });
+
+  it('extrae texto visible de tablas', () => {
+    const html =
+      '<table data-pm-type="table"><tbody><tr><th>A</th><th>B</th></tr><tr><td>C</td><td>D</td></tr></tbody></table>';
+    expect(htmlPlainText(html)).toBe('A B C D');
+    expect(countWords(html)).toBe(4);
+  });
 });
 
 describe('sanitizeImageSrc', () => {

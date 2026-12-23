@@ -204,15 +204,18 @@ by NSIS (`$INSTDIR\licenses`), RPM (`%{_licensedir}/kantick`) and DEB
 
 ## Rich text editor (vendored tarball)
 
-The editor library is vendored as `frontend/vendor/text-rich-editor-ts-0.2.0.tgz` and declared in
-`frontend/package.json` with `file:vendor/text-rich-editor-ts-0.2.0.tgz`. This keeps the project
+The editor library is vendored as `frontend/vendor/text-rich-editor-ts-0.3.0.tgz` and declared in
+`frontend/package.json` with `file:vendor/text-rich-editor-ts-0.3.0.tgz`. This keeps the project
 self-contained: no sibling repo is needed to install, build or run tests. To update it, run
 `npm pack --pack-destination <kantick>/frontend/vendor` in the editor repo, update the file path
 in `frontend/package.json` and run `npm install`.
 
 The library stays headless: `RichEditor.svelte` consumes its controller, which owns the plugin
-stack, state snapshots (toolbar, selected image, undo availability) and editing/image commands.
-The Svelte toolbar, dialogs, floating image toolbar, translations, Wails bindings and attachment
-upload/storage stay in this app; any future app/framework can build its own UI over the same controller.
+stack, state snapshots (toolbar, selected image, active code block, active table, undo availability)
+and editing/image/table commands. Table nodes (`table` / `table_row` / `table_cell`) hold inline
+cell content; the library's `tableTools` plugin (priority 130) handles `Tab`/`Shift+Tab` circular
+cell navigation, `Enter` (next cell, or a new row after the last cell) and `Shift+Enter`
+(`hard_break`). The Svelte toolbar, dialogs, floating image/table toolbars, translations, Wails
+bindings and attachment upload/storage stay in this app.
 `editorBoundary.test.ts` guards that the app only imports the public root, `/controller` and `/editor.css`
 entries, never plugin internals.

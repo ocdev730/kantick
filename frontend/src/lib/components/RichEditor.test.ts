@@ -73,4 +73,22 @@ describe('RichEditor', () => {
     expect(container.querySelector('.pm-editor')).toBeNull();
     expect(document.querySelector('.pm-editor')).toBeNull();
   });
+
+  it('renderiza una tabla guardada en modo solo lectura sin barra de tabla', async () => {
+    const value =
+      '<table class="pm-table" data-width="75" data-align="center" data-pm-type="table">' +
+      '<tbody><tr data-pm-type="table_row"><th data-pm-type="table_cell">H</th></tr>' +
+      '<tr data-pm-type="table_row"><td data-pm-type="table_cell">A</td></tr></tbody></table>';
+    const { container } = render(RichEditor, { props: { value, readonly: true } });
+
+    await waitFor(() => {
+      expect(container.querySelector('table.pm-table')).not.toBeNull();
+    });
+    const table = container.querySelector('table.pm-table') as HTMLElement;
+    expect(table.getAttribute('data-width')).toBe('75');
+    expect(table.getAttribute('data-align')).toBe('center');
+    expect(table.querySelector('th')?.textContent).toBe('H');
+    expect(table.querySelector('td')?.textContent).toBe('A');
+    expect(document.querySelector('[data-table-toolbar]')).toBeNull();
+  });
 });
