@@ -222,33 +222,14 @@ func (a *App) DeleteCategory(id int64) error {
 // Task bindings
 // ---------------------------------------------------------------------------
 
-// ListActiveTasks returns every non-archived task (board + backlog), used by
-// the export dialog to let the user pick tasks.
-func (a *App) ListActiveTasks() ([]models.BoardTask, error) {
+// ListExportableTasks returns lightweight ID + title rows for every
+// non-archived task (board + backlog), used by the export picker.
+func (a *App) ListExportableTasks() ([]models.TaskSummary, error) {
 	svc, err := a.backend()
 	if err != nil {
 		return nil, err
 	}
-	all := make([]models.BoardTask, 0)
-	collect := func(scoped func(models.TaskFilter) (models.TaskListResult, error)) error {
-		for page := 1; ; page++ {
-			res, err := scoped(models.TaskFilter{Page: page, PageSize: 200})
-			if err != nil {
-				return err
-			}
-			all = append(all, res.Tasks...)
-			if len(res.Tasks) == 0 || page*200 >= res.Total {
-				return nil
-			}
-		}
-	}
-	if err := collect(svc.GetBoardTasks); err != nil {
-		return nil, err
-	}
-	if err := collect(svc.GetBacklogTasks); err != nil {
-		return nil, err
-	}
-	return all, nil
+	return svc.ListActiveTaskSummaries()
 }
 
 // ExportTasks writes the selected active tasks (without time totals) to a ZIP.

@@ -489,6 +489,14 @@
     background: var(--bg-hover);
   }
 
+  .virtual-row {
+    transition: background-color 0.12s ease;
+  }
+
+  .virtual-row:hover {
+    background: var(--bg-hover);
+  }
+
   .transfer-menu-icon {
     display: flex;
     height: 2rem;

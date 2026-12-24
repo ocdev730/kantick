@@ -80,8 +80,10 @@ describe('Config', () => {
     // Search filters the board by keywords.
     const search = screen.getByLabelText('Buscar iconos...');
     await fireEvent.input(search, { target: { value: 'rocket' } });
+    // Debounced: previous results stay until the query settles.
+    expect(screen.getByLabelText('Elegir icono 🐛')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByLabelText('Elegir icono 🐛')).toBeNull());
     expect(screen.getByLabelText('Elegir icono 🚀')).toBeTruthy();
-    expect(screen.queryByLabelText('Elegir icono 🐛')).toBeNull();
 
     await fireEvent.click(screen.getByLabelText('Elegir icono 🚀'));
     const input = screen.getByLabelText('Emoji personalizado') as HTMLInputElement;

@@ -12,8 +12,24 @@
     onSelect?: (emoji: string) => void;
   } = $props();
 
+  const SEARCH_DEBOUNCE_MS = 250;
+
   let query = $state('');
+  let debouncedQuery = $state('');
   let activeGroup = $state('featured');
+
+  $effect(() => {
+    const term = query;
+    const timer = setTimeout(() => {
+      debouncedQuery = term;
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  });
+
+  function clearQuery() {
+    query = '';
+    debouncedQuery = '';
+  }
 
   const catalog = $derived(getCatalogGroups(getLocale()));
 
@@ -24,7 +40,7 @@
   }
 
   const sections = $derived.by<PickerSection[]>(() => {
-    const rawQuery = query.trim();
+    const rawQuery = debouncedQuery.trim();
     const needle = normalizeSearch(rawQuery);
 
     if (needle) {
@@ -103,11 +119,11 @@
   <div class="mb-2 flex flex-wrap gap-1">
     <button
       type="button"
-      class="icon-tab {activeGroup === 'featured' && !query.trim() ? 'active' : ''}"
-      aria-pressed={activeGroup === 'featured' && !query.trim()}
+      class="icon-tab {activeGroup === 'featured' && !debouncedQuery.trim() ? 'active' : ''}"
+      aria-pressed={activeGroup === 'featured' && !debouncedQuery.trim()}
       onclick={() => {
         activeGroup = 'featured';
-        query = '';
+        clearQuery();
       }}
     >
       {t('config.iconFeatured')}
@@ -115,11 +131,11 @@
     {#each catalog as group (group.id)}
       <button
         type="button"
-        class="icon-tab {activeGroup === group.id && !query.trim() ? 'active' : ''}"
-        aria-pressed={activeGroup === group.id && !query.trim()}
+        class="icon-tab {activeGroup === group.id && !debouncedQuery.trim() ? 'active' : ''}"
+        aria-pressed={activeGroup === group.id && !debouncedQuery.trim()}
         onclick={() => {
           activeGroup = group.id;
-          query = '';
+          clearQuery();
         }}
       >
         {t(group.labelKey)}

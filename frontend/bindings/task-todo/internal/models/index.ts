@@ -14,6 +14,7 @@ export {
     TaskChange,
     TaskFilter,
     TaskListResult,
+    TaskSummary,
     TimeEntry,
     TimerDayPreview,
     TimerSegment,

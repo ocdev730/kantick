@@ -77,6 +77,12 @@ type TaskChange struct {
 	ChangedAt  string `json:"changed_at"`
 }
 
+// TaskSummary is the lightweight task projection used by pickers (ID + title).
+type TaskSummary struct {
+	ID    int64  `json:"id"`
+	Title string `json:"title"`
+}
+
 // BoardTask is a DTO that enriches a Task with category display info and computed fields.
 type BoardTask struct {
 	Task

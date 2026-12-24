@@ -250,11 +250,11 @@ export function ImportTasksZip(srcPath: string, dryRun: boolean): $CancellablePr
 }
 
 /**
- * ListActiveTasks returns every non-archived task (board + backlog), used by
- * the export dialog to let the user pick tasks.
+ * ListExportableTasks returns lightweight ID + title rows for every
+ * non-archived task (board + backlog), used by the export picker.
  */
-export function ListActiveTasks(): $CancellablePromise<models$0.BoardTask[]> {
-    return $Call.ByID(3280247019).then(($result: any) => {
+export function ListExportableTasks(): $CancellablePromise<models$0.TaskSummary[]> {
+    return $Call.ByID(2689238443).then(($result: any) => {
         return $$createType15($result);
     });
 }
@@ -363,6 +363,6 @@ const $$createType10 = models$0.MetricsResponse.createFrom;
 const $$createType11 = models$0.TaskChange.createFrom;
 const $$createType12 = $Create.Array($$createType11);
 const $$createType13 = transfer$0.ImportSummary.createFrom;
-const $$createType14 = models$0.BoardTask.createFrom;
+const $$createType14 = models$0.TaskSummary.createFrom;
 const $$createType15 = $Create.Array($$createType14);
 const $$createType16 = models$0.TimerSessionPreview.createFrom;

@@ -40,6 +40,28 @@ func (d *DB) GetAllTasks(filter models.TaskFilter) ([]models.BoardTask, int, err
 	return d.queryTasks(filter, scopeAll)
 }
 
+// ListActiveTaskSummaries returns ID + title for every non-archived task,
+// without descriptions or joins, for lightweight pickers. Most recently
+// updated tasks come first; ties are broken by newest ID.
+func (d *DB) ListActiveTaskSummaries() ([]models.TaskSummary, error) {
+	rows, err := d.conn.Query(
+		"SELECT id, title FROM tasks WHERE archived = 0 ORDER BY updated_at DESC, id DESC",
+	)
+	if err != nil {
+		return nil, fmt.Errorf("query active task summaries: %w", err)
+	}
+	defer rows.Close()
+	summaries := make([]models.TaskSummary, 0)
+	for rows.Next() {
+		var s models.TaskSummary
+		if err := rows.Scan(&s.ID, &s.Title); err != nil {
+			return nil, fmt.Errorf("scan active task summary: %w", err)
+		}
+		summaries = append(summaries, s)
+	}
+	return summaries, rows.Err()
+}
+
 // queryTasks is the shared implementation for board, backlog and archived task queries.
 func (d *DB) queryTasks(filter models.TaskFilter, scope taskScope) ([]models.BoardTask, int, error) {
 	// Validate date filters before touching the database: a malformed date or an

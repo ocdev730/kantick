@@ -52,6 +52,11 @@ func (s *Service) GetTask(id int64) (models.Task, error) {
 	return s.db.GetTaskByID(id)
 }
 
+// ListActiveTaskSummaries returns lightweight ID + title rows for active tasks.
+func (s *Service) ListActiveTaskSummaries() ([]models.TaskSummary, error) {
+	return s.db.ListActiveTaskSummaries()
+}
+
 // CreateTask creates a new task and returns it.
 func (s *Service) CreateTask(task models.Task) (models.Task, error) {
 	return s.db.CreateTask(task)

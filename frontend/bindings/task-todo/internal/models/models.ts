@@ -605,6 +605,34 @@ export class TaskListResult {
 }
 
 /**
+ * TaskSummary is the lightweight task projection used by pickers (ID + title).
+ */
+export class TaskSummary {
+    "id": number;
+    "title": string;
+
+    /** Creates a new TaskSummary instance. */
+    constructor($$source: Partial<TaskSummary> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = 0;
+        }
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new TaskSummary instance from a string or object.
+     */
+    static createFrom($$source: any = {}): TaskSummary {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new TaskSummary($$parsedSource as Partial<TaskSummary>);
+    }
+}
+
+/**
  * TimeEntry represents a time increment recorded for a task on a work date.
  */
 export class TimeEntry {
