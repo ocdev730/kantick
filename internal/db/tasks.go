@@ -67,6 +67,30 @@ func createTaskTx(tx *sql.Tx, task models.Task) (models.Task, error) {
 	return task, nil
 }
 
+// GetTaskByID returns a single task by ID.
+func (d *DB) GetTaskByID(id int64) (models.Task, error) {
+	var t models.Task
+	var columnID sql.NullInt64
+	err := d.conn.QueryRow(
+		`SELECT id, title, description, column_id, category_id, start_date, end_date,
+		        total_seconds, position, in_backlog, archived, created_at, updated_at
+		 FROM tasks WHERE id = ?`, id,
+	).Scan(&t.ID, &t.Title, &t.Description, &columnID, &t.CategoryID,
+		&t.StartDate, &t.EndDate, &t.TotalSeconds, &t.Position,
+		&t.InBacklog, &t.Archived, &t.CreatedAt, &t.UpdatedAt)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return models.Task{}, taskNotFound(id)
+		}
+		return models.Task{}, fmt.Errorf("get task %d: %w", id, err)
+	}
+	if columnID.Valid {
+		cid := columnID.Int64
+		t.ColumnID = &cid
+	}
+	return t, nil
+}
+
 // CreateTask inserts a new task and logs the creation audit entry atomically.
 func (d *DB) CreateTask(task models.Task) (models.Task, error) {
 	if err := normalizeTask(&task); err != nil {

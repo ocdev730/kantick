@@ -27,6 +27,11 @@ func (s *Service) GetTaskTimeEntries(taskID int64) ([]models.TimeEntry, error) {
 	return s.db.GetTaskTimeEntries(taskID)
 }
 
+// GetTimeEntry returns a single time entry by ID.
+func (s *Service) GetTimeEntry(id int64) (models.TimeEntry, error) {
+	return s.db.GetTimeEntry(id)
+}
+
 // UpdateTaskTime edits an existing time entry.
 func (s *Service) UpdateTaskTime(id int64, seconds int, workDate string) error {
 	return s.db.UpdateTaskTime(id, seconds, workDate)

@@ -37,6 +37,21 @@ func (s *Service) GetArchivedTasks(filter models.TaskFilter) (models.TaskListRes
 	return newTaskListResult(tasks, total), nil
 }
 
+// GetAllTasks returns every task (board, backlog and archived) with
+// filtering and pagination.
+func (s *Service) GetAllTasks(filter models.TaskFilter) (models.TaskListResult, error) {
+	tasks, total, err := s.db.GetAllTasks(filter)
+	if err != nil {
+		return models.TaskListResult{}, err
+	}
+	return newTaskListResult(tasks, total), nil
+}
+
+// GetTask returns a single task by ID.
+func (s *Service) GetTask(id int64) (models.Task, error) {
+	return s.db.GetTaskByID(id)
+}
+
 // CreateTask creates a new task and returns it.
 func (s *Service) CreateTask(task models.Task) (models.Task, error) {
 	return s.db.CreateTask(task)

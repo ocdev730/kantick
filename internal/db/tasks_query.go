@@ -16,6 +16,7 @@ const (
 	scopeBoard taskScope = iota
 	scopeBacklog
 	scopeArchived
+	scopeAll
 )
 
 // GetBoardTasks returns tasks in columns (not backlog, not archived) with filtering/pagination.
@@ -31,6 +32,12 @@ func (d *DB) GetBacklogTasks(filter models.TaskFilter) ([]models.BoardTask, int,
 // GetArchivedTasks returns archived tasks (from any column or backlog) with filtering/pagination.
 func (d *DB) GetArchivedTasks(filter models.TaskFilter) ([]models.BoardTask, int, error) {
 	return d.queryTasks(filter, scopeArchived)
+}
+
+// GetAllTasks returns every task (board, backlog and archived) with
+// filtering/pagination.
+func (d *DB) GetAllTasks(filter models.TaskFilter) ([]models.BoardTask, int, error) {
+	return d.queryTasks(filter, scopeAll)
 }
 
 // queryTasks is the shared implementation for board, backlog and archived task queries.
@@ -65,6 +72,8 @@ func (d *DB) queryTasks(filter models.TaskFilter, scope taskScope) ([]models.Boa
 		where = append(where, "t.archived = 1")
 	case scopeBacklog:
 		where = append(where, "t.archived = 0", "t.column_id IS NULL AND t.in_backlog = 1")
+	case scopeAll:
+		// No scope restriction: every task including archived ones.
 	default:
 		where = append(where, "t.archived = 0", "t.column_id IS NOT NULL")
 	}
@@ -102,11 +111,14 @@ func (d *DB) queryTasks(filter models.TaskFilter, scope taskScope) ([]models.Boa
 		where = append(where, fmt.Sprintf("t.column_id IN (%s)", strings.Join(placeholders, ",")))
 	}
 
-	whereClause := strings.Join(where, " AND ")
+	whereSQL := ""
+	if len(where) > 0 {
+		whereSQL = " WHERE " + strings.Join(where, " AND ")
+	}
 
 	// Count total
 	var total int
-	countQuery := fmt.Sprintf("SELECT COUNT(*) FROM tasks t WHERE %s", whereClause)
+	countQuery := "SELECT COUNT(*) FROM tasks t" + whereSQL
 	if err := d.conn.QueryRow(countQuery, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count tasks: %w", err)
 	}
@@ -143,10 +155,9 @@ func (d *DB) queryTasks(filter models.TaskFilter, scope taskScope) ([]models.Boa
 		       COALESCE(c.color, '') AS category_color,
 		       (SELECT COUNT(DISTINCT te.work_date) FROM task_time_entries te WHERE te.task_id = t.id) AS worked_days
 		FROM tasks t
-		LEFT JOIN categories c ON t.category_id = c.id
-		WHERE %s
+		LEFT JOIN categories c ON t.category_id = c.id%s
 		ORDER BY %s
-		LIMIT ? OFFSET ?`, whereClause, orderBy)
+		LIMIT ? OFFSET ?`, whereSQL, orderBy)
 
 	args = append(args, pageSize, offset)
 	rows, err := d.conn.Query(query, args...)

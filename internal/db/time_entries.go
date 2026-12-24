@@ -314,6 +314,21 @@ func (d *DB) GetTaskTimeEntries(taskID int64) ([]models.TimeEntry, error) {
 	return entries, rows.Err()
 }
 
+// GetTimeEntry returns a single time entry by ID.
+func (d *DB) GetTimeEntry(id int64) (models.TimeEntry, error) {
+	var e models.TimeEntry
+	err := d.conn.QueryRow(
+		"SELECT id, task_id, seconds, work_date, recorded_at, source FROM task_time_entries WHERE id=?", id,
+	).Scan(&e.ID, &e.TaskID, &e.Seconds, &e.WorkDate, &e.RecordedAt, &e.Source)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return models.TimeEntry{}, apperr.New(apperr.CodeNotFound, "time entry %d not found", id)
+		}
+		return models.TimeEntry{}, fmt.Errorf("get time entry %d: %w", id, err)
+	}
+	return e, nil
+}
+
 // UpdateTaskTime edits an existing entry's seconds and work date, adjusting the
 // task total and logging an explicit time-entry audit record in the same transaction.
 func (d *DB) UpdateTaskTime(id int64, seconds int, workDate string) error {

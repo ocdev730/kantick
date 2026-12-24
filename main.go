@@ -13,6 +13,8 @@ import (
 
 	"task-todo/internal/appdir"
 	"task-todo/internal/attachments"
+	"task-todo/internal/cli"
+	"task-todo/internal/refresh"
 )
 
 //go:embed all:frontend/dist
@@ -58,6 +60,12 @@ func init() {
 }
 
 func main() {
+	// CLI mode: any argument (help/version/command) runs the CLI without
+	// starting Wails or opening a window. No arguments still launches the GUI.
+	if len(os.Args) > 1 && cli.IsCLIInvocation(os.Args[1:]) {
+		os.Exit(cli.Main(cli.Options{Version: version, Profile: profile}, os.Args[1:]))
+	}
+
 	appInstance := NewApp()
 
 	title := "KanTick v" + version
@@ -140,8 +148,28 @@ func main() {
 		URL:              "/",
 	})
 
+	// Local control channel: `kantick refresh` asks this window to reload its
+	// data after external CLI writes to the database.
+	stopRefresh := func() {}
+	if dataDir, err := appdir.Dir(); err != nil {
+		slog.Error("could not resolve data dir for refresh channel", "error", err)
+	} else if srv, err := refresh.Start(dataDir, func() error {
+		if mainWindow != nil {
+			// Ask the SPA to reload its data in place, preserving the active
+			// view, filters, scroll position and open modal.
+			mainWindow.ExecJS("window.dispatchEvent(new CustomEvent('kantick:refresh'))")
+		}
+		return nil
+	}); err != nil {
+		slog.Error("could not start refresh channel", "error", err)
+	} else {
+		stopRefresh = srv.Stop
+	}
+
 	if err := app.Run(); err != nil {
+		stopRefresh()
 		slog.Error("application.Run failed", "error", err)
 		os.Exit(1)
 	}
+	stopRefresh()
 }
