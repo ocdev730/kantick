@@ -4,7 +4,27 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <title>KanTick</title>
+    <script>
+      // Early theme bootstrap: avoids a light flash in dark mode before the
+      // app bundle loads and reads the persisted theme from the database.
+      (function () {
+        try {
+          var mode = localStorage.getItem('kantick-theme') || 'system';
+          var palette = localStorage.getItem('kantick-palette');
+          var dark =
+            mode === 'dark' ||
+            (mode !== 'light' &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          var html = document.documentElement;
+          if (dark) html.classList.add('dark');
+          if (palette) html.dataset.palette = palette;
+          html.style.backgroundColor = dark ? '#18181b' : '#f4f4f5';
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <!-- Sin clases de color: los tokens (--bg-app, --text…) los aplica app.css
        según el modo y la paleta elegidos. -->

@@ -3,6 +3,8 @@
   import { fade } from 'svelte/transition';
   import './app.css';
   import { getCurrentView, navigate, type View } from './lib/stores/views.svelte.ts';
+  import { requestRefresh } from './lib/stores/refresh.svelte.ts';
+  import { jsonEqual } from './lib/utils/equal';
   import { getTheme, cycleTheme, applyTheme, setTheme } from './lib/stores/theme.svelte.ts';
   import { resolvePaletteId } from './lib/themes.ts';
   import { getSettings, loadSettings, updateSetting } from './lib/stores/settings.svelte.ts';
@@ -14,11 +16,16 @@
   import Metricas from './views/Metricas.svelte';
   import Config from './views/Config.svelte';
   import TaskModal from './lib/components/TaskModal.svelte';
+  import ExportTasksDialog from './lib/components/ExportTasksDialog.svelte';
+  import ImportTasksDialog from './lib/components/ImportTasksDialog.svelte';
   import TimerPendingDialog from './lib/components/TimerPendingDialog.svelte';
   import ToastContainer from './lib/components/ToastContainer.svelte';
   import Icon from './lib/ui/Icon.svelte';
   import IconButton from './lib/ui/IconButton.svelte';
   import Button from './lib/ui/Button.svelte';
+  import { dismissable } from './lib/ui/dismissable';
+  import { portal } from './lib/ui/portal';
+  import { anchored } from './lib/ui/anchored';
   import type { IconName } from './lib/ui/icons';
   import * as AppBindings from '../bindings/task-todo/app';
   import type * as models from '../bindings/task-todo/internal/models';
@@ -35,6 +42,11 @@
 
   // New task modal state
   let showNewTaskModal = $state(false);
+  let showImportDialog = $state(false);
+  let showExportDialog = $state(false);
+  let showTransferMenu = $state(false);
+  let transferMenuButton = $state<HTMLElement | null>(null);
+  let transferMenuEl = $state<HTMLDivElement | null>(null);
   // Bumped after creating a task from the global modal so the active view
   // remounts and reloads its data (otherwise it keeps showing stale lists).
   let taskRevision = $state(0);
@@ -116,6 +128,38 @@
     }
   }
 
+  // External refresh (e.g. `kantick refresh`): coalesce bursts of events, then
+  // reload settings/catalogs and bump the revision so the active view refreshes
+  // its data in place (keeping the current view, filters and scroll).
+  let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function handleExternalRefresh() {
+    if (refreshTimer) clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => {
+      refreshTimer = undefined;
+      void performExternalRefresh();
+    }, 120);
+  }
+
+  async function performExternalRefresh() {
+    try {
+      await loadSettings();
+    } catch (e) {
+      console.warn('Could not reload settings on refresh:', e);
+    }
+    try {
+      const [cols, cats] = await Promise.all([
+        AppBindings.GetColumns(),
+        AppBindings.GetCategories(),
+      ]);
+      if (!jsonEqual(columns, cols)) columns = cols;
+      if (!jsonEqual(categories, cats)) categories = cats;
+    } catch (e) {
+      console.error('Error refreshing catalogs:', e);
+    }
+    requestRefresh();
+  }
+
   // Initialize theme and settings on mount
   onMount(() => {
     applyTheme(getTheme());
@@ -123,6 +167,7 @@
       appReady = true;
     });
     window.addEventListener('keydown', handleGlobalKeydown);
+    window.addEventListener('kantick:refresh', handleExternalRefresh);
 
     let removeMediaListener: (() => void) | undefined;
     if (typeof window !== 'undefined' && window.matchMedia) {
@@ -135,6 +180,8 @@
     }
     return () => {
       window.removeEventListener('keydown', handleGlobalKeydown);
+      window.removeEventListener('kantick:refresh', handleExternalRefresh);
+      if (refreshTimer) clearTimeout(refreshTimer);
       removeMediaListener?.();
     };
   });
@@ -215,6 +262,70 @@
   </div>
 
   <div class="flex flex-none items-center gap-1.5">
+    <div
+      class="relative"
+      bind:this={transferMenuButton}
+      use:dismissable={{
+        enabled: showTransferMenu,
+        onDismiss: () => (showTransferMenu = false),
+        extra: () => transferMenuEl,
+      }}
+    >
+      <Button
+        variant="secondary"
+        size="sm"
+        icon="swap"
+        title={t('transfer.menu')}
+        onclick={() => (showTransferMenu = !showTransferMenu)}
+      >
+        {t('transfer.menu')}
+      </Button>
+      {#if showTransferMenu}
+        <div
+          bind:this={transferMenuEl}
+          class="menu-surface fixed z-30 w-72 p-1.5"
+          use:portal
+          use:anchored={{ anchor: transferMenuButton, align: 'right', offset: 6 }}
+        >
+          <button
+            type="button"
+            class="transfer-menu-item"
+            onclick={() => {
+              showTransferMenu = false;
+              showExportDialog = true;
+            }}
+          >
+            <span class="transfer-menu-icon"><Icon name="download" size={16} /></span>
+            <span class="flex min-w-0 flex-col items-start">
+              <span class="text-sm font-medium" style="color: var(--text)">
+                {t('transfer.export')}
+              </span>
+              <span class="mt-0.5 text-xs" style="color: var(--text-muted)">
+                {t('transfer.exportMenuHint')}
+              </span>
+            </span>
+          </button>
+          <button
+            type="button"
+            class="transfer-menu-item"
+            onclick={() => {
+              showTransferMenu = false;
+              showImportDialog = true;
+            }}
+          >
+            <span class="transfer-menu-icon"><Icon name="upload" size={16} /></span>
+            <span class="flex min-w-0 flex-col items-start">
+              <span class="text-sm font-medium" style="color: var(--text)">
+                {t('transfer.import')}
+              </span>
+              <span class="mt-0.5 text-xs" style="color: var(--text-muted)">
+                {t('transfer.importMenuHint')}
+              </span>
+            </span>
+          </button>
+        </div>
+      {/if}
+    </div>
     <Button variant="primary" icon="plus" onclick={openNewTask}>{t('app.newTask')}</Button>
     <IconButton
       icon={themeIcon}
@@ -240,7 +351,7 @@
 <main class="min-h-0 flex-1 overflow-hidden">
   {#if appReady}
     {#key `${getCurrentView()}-${taskRevision}`}
-      <div class="h-full overflow-hidden" transition:fade={{ duration: 140 }}>
+      <div class="h-full overflow-hidden" transition:fade={{ duration: 160 }}>
         {#if getCurrentView() === 'backlog'}
           <Backlog />
         {:else if getCurrentView() === 'tablero'}
@@ -252,10 +363,6 @@
         {/if}
       </div>
     {/key}
-  {:else}
-    <div class="flex h-full items-center justify-center text-sm" style="color: var(--text-muted)">
-      {t('common.loading')}
-    </div>
   {/if}
 </main>
 
@@ -269,6 +376,14 @@
   hoursPerDay={parseFloat(getSetting('hours_per_day', '8')) || 8}
   onSave={handleCreateTask}
   onClose={() => (showNewTaskModal = false)}
+/>
+
+<!-- Import / export dialogs (top menu) -->
+<ExportTasksDialog open={showExportDialog} onClose={() => (showExportDialog = false)} />
+<ImportTasksDialog
+  open={showImportDialog}
+  onClose={() => (showImportDialog = false)}
+  onImported={() => void performExternalRefresh()}
 />
 
 <!-- Global timer confirmation (survives card unmounts) -->

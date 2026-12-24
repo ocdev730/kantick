@@ -6,6 +6,7 @@
   import PreferencesSection from '../lib/components/config/PreferencesSection.svelte';
   import AppearanceSection from '../lib/components/config/AppearanceSection.svelte';
   import AboutSection from '../lib/components/config/AboutSection.svelte';
+  import { getRefreshRevision } from '../lib/stores/refresh.svelte.ts';
 
   type SectionTab = 'columns' | 'categories' | 'appearance' | 'settings' | 'about';
   let activeSection = $state<SectionTab>('columns');
@@ -41,16 +42,18 @@
       {/each}
     </div>
 
-    {#if activeSection === 'columns'}
-      <ColumnsSection />
-    {:else if activeSection === 'categories'}
-      <CategoriesSection />
-    {:else if activeSection === 'settings'}
-      <PreferencesSection />
-    {:else if activeSection === 'appearance'}
-      <AppearanceSection />
-    {:else if activeSection === 'about'}
-      <AboutSection />
-    {/if}
+    {#key `${activeSection}-${getRefreshRevision()}`}
+      {#if activeSection === 'columns'}
+        <ColumnsSection />
+      {:else if activeSection === 'categories'}
+        <CategoriesSection />
+      {:else if activeSection === 'settings'}
+        <PreferencesSection />
+      {:else if activeSection === 'appearance'}
+        <AppearanceSection />
+      {:else if activeSection === 'about'}
+        <AboutSection />
+      {/if}
+    {/key}
   </div>
 </div>

@@ -2,6 +2,7 @@
  * Settings store — cached application settings from the backend.
  */
 import * as App from '../../../bindings/task-todo/app';
+import { jsonEqual } from '../utils/equal';
 
 interface SettingsMap {
   [key: string]: string;
@@ -26,11 +27,13 @@ export function isLoaded(): boolean {
 export async function loadSettings(): Promise<void> {
   try {
     const loaded = await App.GetSettings();
-    replaceSettings(
-      Object.fromEntries(
-        Object.entries(loaded).filter((entry): entry is [string, string] => entry[1] !== undefined),
-      ),
+    const next = Object.fromEntries(
+      Object.entries(loaded).filter((entry): entry is [string, string] => entry[1] !== undefined),
     );
+    // Skip the in-place rewrite when nothing changed so views are not re-rendered.
+    if (!jsonEqual(state.settings, next)) {
+      replaceSettings(next);
+    }
     state.loaded = true;
   } catch (e) {
     console.error('Error loading settings:', e);

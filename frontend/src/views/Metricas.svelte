@@ -4,6 +4,8 @@
   import type * as models from '../../bindings/task-todo/internal/models';
   import { getSettingValue, getSettings } from '../lib/stores/settings.svelte.ts';
   import { updateSetting } from '../lib/services/settings';
+  import { getRefreshRevision } from '../lib/stores/refresh.svelte.ts';
+  import { jsonEqual } from '../lib/utils/equal';
   import { toastError } from '../lib/stores/toasts.svelte.ts';
   import BarChart from '../lib/charts/BarChart.svelte';
   import PieChart from '../lib/charts/PieChart.svelte';
@@ -25,6 +27,19 @@
   let dateTo = $state('');
   let showDatePicker = $state(false);
   let loading = $state(true);
+  // Show the skeleton only when loading is slow; fast loads reveal content
+  // directly with a simple fade instead of flashing a skeleton.
+  let showSkeleton = $state(false);
+  $effect(() => {
+    if (!loading) {
+      showSkeleton = false;
+      return;
+    }
+    const timer = setTimeout(() => {
+      showSkeleton = true;
+    }, 160);
+    return () => clearTimeout(timer);
+  });
   let metrics: models.MetricsResponse | null = $state(null);
   let loadRevision = 0;
 
@@ -71,14 +86,15 @@
     showDatePicker = false;
   }
 
-  async function loadMetrics() {
+  async function loadMetrics(showSkeleton = true) {
     if (!dateFrom || !dateTo || dateError) return;
     const revision = ++loadRevision;
-    loading = true;
+    if (showSkeleton) loading = true;
     try {
       const result = await App.GetMetrics(dateFrom, dateTo, includeBacklog);
       if (revision !== loadRevision) return;
-      metrics = result;
+      // Avoid redrawing the charts when the metrics did not change.
+      if (!jsonEqual(metrics, result)) metrics = result;
     } catch (e) {
       if (revision !== loadRevision) return;
       console.error('Error loading metrics:', e);
@@ -104,6 +120,16 @@
       loading = false;
       metrics = null;
     }
+  });
+
+  // External refresh (`kantick refresh`): reload metrics in place without
+  // replacing the page with the skeleton (keeps the date range and scroll).
+  let seenRefreshRevision = getRefreshRevision();
+  $effect(() => {
+    const revision = getRefreshRevision();
+    if (revision === seenRefreshRevision) return;
+    seenRefreshRevision = revision;
+    void loadMetrics(false);
   });
 
   // Set initial preset on mount
@@ -211,72 +237,113 @@
   {/if}
 
   {#if loading}
-    <div class="space-y-5">
-      <div class="card flex items-center gap-4 p-6">
-        <Skeleton width="2.75rem" height="2.75rem" />
-        <div class="flex-1 space-y-2">
-          <Skeleton width="7rem" height="0.8rem" />
-          <Skeleton width="4rem" height="2rem" />
+    {#if showSkeleton}
+      <div class="view-reveal space-y-5">
+        <div class="card flex items-center gap-4 p-6">
+          <Skeleton width="2.75rem" height="2.75rem" />
+          <div class="flex-1 space-y-2">
+            <Skeleton width="7rem" height="0.8rem" />
+            <Skeleton width="4rem" height="2rem" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <div class="card p-5"><Skeleton height="14rem" /></div>
+          <div class="card p-5"><Skeleton height="14rem" /></div>
         </div>
       </div>
-      <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <div class="card p-5"><Skeleton height="14rem" /></div>
-        <div class="card p-5"><Skeleton height="14rem" /></div>
-      </div>
-    </div>
+    {/if}
   {:else if !metrics}
     <EmptyState icon="chart" title={t('metrics.noData')} description={t('metrics.noDataHint')}>
       {#snippet action()}
-        <Button variant="primary" icon="refresh" onclick={loadMetrics}>{t('common.retry')}</Button>
+        <Button variant="primary" icon="refresh" onclick={() => loadMetrics()}>
+          {t('common.retry')}
+        </Button>
       {/snippet}
     </EmptyState>
   {:else}
-    <!-- Total general -->
-    <div class="card flex flex-col justify-between gap-4 p-6 sm:flex-row sm:items-center">
-      <div class="flex items-center gap-4">
-        <div
-          class="flex h-12 w-12 items-center justify-center rounded-xl"
-          style="background: var(--accent-soft); color: var(--accent)"
-        >
-          <Icon name="clock" size={24} />
-        </div>
-        <div>
-          <p class="text-xs font-semibold tracking-wide uppercase" style="color: var(--text-muted)">
-            {t('metrics.totalHours')}
-          </p>
-          <p
-            class="mt-0.5 text-4xl font-bold tracking-tight tabular-nums"
-            style="color: var(--text)"
+    <div class="view-reveal space-y-5">
+      <!-- Total general -->
+      <div class="card flex flex-col justify-between gap-4 p-6 sm:flex-row sm:items-center">
+        <div class="flex items-center gap-4">
+          <div
+            class="flex h-12 w-12 items-center justify-center rounded-xl"
+            style="background: var(--accent-soft); color: var(--accent)"
           >
-            {formatHoursValue(metrics.total_hours)}
-          </p>
+            <Icon name="clock" size={24} />
+          </div>
+          <div>
+            <p
+              class="text-xs font-semibold tracking-wide uppercase"
+              style="color: var(--text-muted)"
+            >
+              {t('metrics.totalHours')}
+            </p>
+            <p
+              class="mt-0.5 text-4xl font-bold tracking-tight tabular-nums"
+              style="color: var(--text)"
+            >
+              {formatHoursValue(metrics.total_hours)}
+            </p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="badge">
+            {includeBacklog ? t('metrics.boardAndBacklog') : t('metrics.onlyBoard')}
+          </span>
+          <span class="badge">
+            <Icon name="calendar" size={13} />
+            {dateFrom ? formatDate(dateFrom) : ''} — {dateTo ? formatDate(dateTo) : ''}
+          </span>
         </div>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <span class="badge">
-          {includeBacklog ? t('metrics.boardAndBacklog') : t('metrics.onlyBoard')}
-        </span>
-        <span class="badge">
-          <Icon name="calendar" size={13} />
-          {dateFrom ? formatDate(dateFrom) : ''} — {dateTo ? formatDate(dateTo) : ''}
-        </span>
-      </div>
-    </div>
 
-    <!-- Charts grid -->
-    <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
-      <!-- Hours per day bar chart -->
+      <!-- Charts grid -->
+      <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <!-- Hours per day bar chart -->
+        <div class="card p-4">
+          <h3 class="mb-3 text-sm font-semibold" style="color: var(--text)">
+            {t('metrics.hoursPerDay')}
+          </h3>
+          {#if barChartData().labels.length > 0}
+            <BarChart
+              data={barChartData()}
+              height={220}
+              format={effectiveFormat}
+              formatValue={formatHoursValue}
+            />
+          {:else}
+            <p class="py-12 text-center text-sm" style="color: var(--text-muted)">
+              {t('metrics.noDataPeriod')}
+            </p>
+          {/if}
+        </div>
+
+        <!-- Category distribution pie chart -->
+        <div class="card p-4">
+          <h3 class="mb-3 text-sm font-semibold" style="color: var(--text)">
+            {t('metrics.categoryDistribution')}
+          </h3>
+          {#if pieChartData().labels.length > 0}
+            <PieChart
+              data={pieChartData()}
+              format={effectiveFormat}
+              formatValue={formatHoursValue}
+            />
+          {:else}
+            <p class="py-16 text-center text-sm" style="color: var(--text-muted)">
+              {t('metrics.noDataPeriod')}
+            </p>
+          {/if}
+        </div>
+      </div>
+
+      <!-- Top 5 tasks -->
       <div class="card p-4">
         <h3 class="mb-3 text-sm font-semibold" style="color: var(--text)">
-          {t('metrics.hoursPerDay')}
+          {t('metrics.topTasks')}
         </h3>
-        {#if barChartData().labels.length > 0}
-          <BarChart
-            data={barChartData()}
-            height={220}
-            format={effectiveFormat}
-            formatValue={formatHoursValue}
-          />
+        {#if top5Data().labels.length > 0}
+          <Top5Chart data={top5Data()} format={effectiveFormat} formatValue={formatHoursValue} />
         {:else}
           <p class="py-12 text-center text-sm" style="color: var(--text-muted)">
             {t('metrics.noDataPeriod')}
@@ -284,42 +351,16 @@
         {/if}
       </div>
 
-      <!-- Category distribution pie chart -->
+      <!-- ExcesosPanel -->
       <div class="card p-4">
-        <h3 class="mb-3 text-sm font-semibold" style="color: var(--text)">
-          {t('metrics.categoryDistribution')}
-        </h3>
-        {#if pieChartData().labels.length > 0}
-          <PieChart data={pieChartData()} format={effectiveFormat} formatValue={formatHoursValue} />
-        {:else}
-          <p class="py-16 text-center text-sm" style="color: var(--text-muted)">
-            {t('metrics.noDataPeriod')}
-          </p>
-        {/if}
+        <h3 class="mb-3 text-sm font-semibold" style="color: var(--text)">{t('metrics.excess')}</h3>
+        <ExcesosPanel
+          excessTasks={metrics.excess_tasks || []}
+          excessDays={metrics.excess_days || []}
+          hoursPerDay={hoursPerDay()}
+          formatValue={formatHoursValue}
+        />
       </div>
-    </div>
-
-    <!-- Top 5 tasks -->
-    <div class="card p-4">
-      <h3 class="mb-3 text-sm font-semibold" style="color: var(--text)">{t('metrics.topTasks')}</h3>
-      {#if top5Data().labels.length > 0}
-        <Top5Chart data={top5Data()} format={effectiveFormat} formatValue={formatHoursValue} />
-      {:else}
-        <p class="py-12 text-center text-sm" style="color: var(--text-muted)">
-          {t('metrics.noDataPeriod')}
-        </p>
-      {/if}
-    </div>
-
-    <!-- ExcesosPanel -->
-    <div class="card p-4">
-      <h3 class="mb-3 text-sm font-semibold" style="color: var(--text)">{t('metrics.excess')}</h3>
-      <ExcesosPanel
-        excessTasks={metrics.excess_tasks || []}
-        excessDays={metrics.excess_days || []}
-        hoursPerDay={hoursPerDay()}
-        formatValue={formatHoursValue}
-      />
     </div>
   {/if}
 </div>

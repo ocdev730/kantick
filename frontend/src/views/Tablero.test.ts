@@ -31,6 +31,7 @@ import { setCurrentPage, setPageSize } from '../lib/stores/pagination.svelte.ts'
 import { getSettings } from '../lib/stores/settings.svelte.ts';
 import { getToasts, removeToast } from '../lib/stores/toasts.svelte.ts';
 import { resetTimerState } from '../lib/stores/timer.svelte.ts';
+import { requestRefresh } from '../lib/stores/refresh.svelte.ts';
 import { setLocale } from '../lib/i18n/index.svelte.ts';
 import { todayISO } from '../lib/utils/dates';
 
@@ -329,6 +330,26 @@ describe('Tablero', () => {
 
     await waitFor(() =>
       expect(mocked.AddTaskTime).toHaveBeenCalledWith(1, 900, todayISO(), 'manual'),
+    );
+  });
+
+  it('recarga los datos en el lugar al recibir un refresh externo y conserva filtros', async () => {
+    boardData = { 1: { tasks: [makeTask(1, 'Tarea 1', 1)], total: 1 } };
+    const filters = getFilters();
+    filters.search = 'Tarea';
+    render(Tablero);
+    await screen.findByText('Tarea 1');
+    const input = screen.getByPlaceholderText('Buscar tareas...') as HTMLInputElement;
+    expect(input.value).toBe('Tarea');
+
+    boardData = {
+      1: { tasks: [makeTask(1, 'Tarea 1', 1), makeTask(2, 'Tarea nueva', 1)], total: 2 },
+    };
+    requestRefresh();
+    expect(await screen.findByText('Tarea nueva')).toBeTruthy();
+    // The view was not remounted: the filter input kept its value.
+    expect((screen.getByPlaceholderText('Buscar tareas...') as HTMLInputElement).value).toBe(
+      'Tarea',
     );
   });
 

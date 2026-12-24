@@ -15,6 +15,7 @@
   } from '../lib/stores/pagination.svelte.ts';
   import { toastError, toastSuccess } from '../lib/stores/toasts.svelte.ts';
   import { getTimerRevision } from '../lib/stores/timer.svelte.ts';
+  import { getRefreshRevision } from '../lib/stores/refresh.svelte.ts';
   import TaskCard from '../lib/components/TaskCard.svelte';
   import TaskModal from '../lib/components/TaskModal.svelte';
   import FilterBar from '../lib/components/FilterBar.svelte';
@@ -27,6 +28,8 @@
   import { fetchArchivedTasks, fetchBacklogTasks } from '../lib/services/tasks';
   import { errorMessage } from '../lib/utils/errors';
   import { t } from '../lib/i18n/index.svelte.ts';
+  import { fade } from 'svelte/transition';
+  import { jsonEqual } from '../lib/utils/equal';
 
   // Backlog sorting shares the filter store with the board; key 0 is reserved
   // for the backlog (columns use their own ids).
@@ -42,7 +45,32 @@
   let tasks = $state<models.BoardTask[]>([]);
   let total = $state(0);
   let loading = $state(true);
+  // Show the skeleton only when loading is slow; fast loads reveal content
+  // directly with a simple fade instead of flashing a skeleton.
+  let showSkeleton = $state(false);
+  $effect(() => {
+    if (!loading) {
+      showSkeleton = false;
+      return;
+    }
+    const timer = setTimeout(() => {
+      showSkeleton = true;
+    }, 160);
+    return () => clearTimeout(timer);
+  });
   let refreshing = $state(false);
+  // Delay the spinner so fast refreshes do not flash the indicator.
+  let showRefreshing = $state(false);
+  $effect(() => {
+    if (!refreshing) {
+      showRefreshing = false;
+      return;
+    }
+    const timer = setTimeout(() => {
+      showRefreshing = true;
+    }, 180);
+    return () => clearTimeout(timer);
+  });
   let loadError = $state('');
   let columns = $state<models.Column[]>([]);
   let categories = $state<models.Category[]>([]);
@@ -67,6 +95,27 @@
     void loadTasks();
   });
 
+  // External refresh (`kantick refresh`): reload data in place so the view
+  // keeps the active/archived toggle, filters, page and scroll position.
+  let seenRefreshRevision = getRefreshRevision();
+  $effect(() => {
+    const revision = getRefreshRevision();
+    if (revision === seenRefreshRevision) return;
+    seenRefreshRevision = revision;
+    void refreshInPlace();
+  });
+
+  async function refreshInPlace() {
+    try {
+      const [cols, cats] = await Promise.all([App.GetColumns(), App.GetCategories()]);
+      if (!jsonEqual(columns, cols)) columns = cols;
+      if (!jsonEqual(categories, cats)) categories = cats;
+      await loadTasks();
+    } catch (e) {
+      console.error('Error refreshing backlog data:', e);
+    }
+  }
+
   let filters = getFilters();
   let settings = getSettings();
 
@@ -78,8 +127,8 @@
     loading = true;
     try {
       const [cols, cats] = await Promise.all([App.GetColumns(), App.GetCategories()]);
-      columns = cols;
-      categories = cats;
+      if (!jsonEqual(columns, cols)) columns = cols;
+      if (!jsonEqual(categories, cats)) categories = cats;
       await loadTasks();
     } catch (e) {
       console.error('Error loading data:', e);
@@ -108,8 +157,9 @@
         : await fetchBacklogTasks(filter);
       // Ignore stale responses when filters/pages change quickly.
       if (revision !== loadRevision) return;
-      tasks = result.tasks;
-      total = result.total;
+      // Skip no-op writes to avoid re-rendering an unchanged list.
+      if (!jsonEqual(tasks, result.tasks)) tasks = result.tasks;
+      if (total !== result.total) total = result.total;
       // Deleting the last task of a page leaves it empty: clamp to the last
       // real page and reload once. The revision guard drops stale responses
       // and the clamped page stops the recursion.
@@ -279,8 +329,13 @@
         <Icon name={showArchived ? 'archive' : 'list'} size={22} />
         {showArchived ? t('backlog.archivedTitle') : t('backlog.title')}
         <Badge>{total}</Badge>
-        {#if refreshing && !loading}
-          <span class="ml-1 inline-flex" role="status" aria-label={t('common.loading')}>
+        {#if showRefreshing && !loading}
+          <span
+            class="ml-1 inline-flex"
+            role="status"
+            aria-label={t('common.loading')}
+            transition:fade={{ duration: 120 }}
+          >
             <span
               class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
               style="color: var(--text-muted)"
@@ -320,18 +375,20 @@
 
   <!-- Task list -->
   {#if loading}
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {#each [1, 2, 3, 4, 5, 6] as i (i)}
-        <div class="card space-y-3 p-4">
-          <Skeleton width="65%" height="1rem" />
-          <Skeleton width="40%" height="0.75rem" />
-          <div class="flex gap-2 pt-1">
-            <Skeleton width="4.5rem" height="1.35rem" />
-            <Skeleton width="4.5rem" height="1.35rem" />
+    {#if showSkeleton}
+      <div class="view-reveal grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {#each [1, 2, 3, 4, 5, 6] as i (i)}
+          <div class="card space-y-3 p-4">
+            <Skeleton width="65%" height="1rem" />
+            <Skeleton width="40%" height="0.75rem" />
+            <div class="flex gap-2 pt-1">
+              <Skeleton width="4.5rem" height="1.35rem" />
+              <Skeleton width="4.5rem" height="1.35rem" />
+            </div>
           </div>
-        </div>
-      {/each}
-    </div>
+        {/each}
+      </div>
+    {/if}
   {:else if loadError}
     <EmptyState icon="alert" title={t('backlog.loadError')} description={loadError}>
       {#snippet action()}
@@ -359,7 +416,7 @@
       </EmptyState>
     {/if}
   {:else}
-    <div class="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <div class="view-reveal grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {#each tasks as task (task.id)}
         <TaskCard
           {task}

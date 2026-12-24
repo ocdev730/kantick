@@ -12,6 +12,7 @@
   import { getPageSize, setCurrentPage } from '../lib/stores/pagination.svelte.ts';
   import { getSettings, getSettingValue } from '../lib/stores/settings.svelte.ts';
   import { getTimerRevision } from '../lib/stores/timer.svelte.ts';
+  import { getRefreshRevision } from '../lib/stores/refresh.svelte.ts';
   import { toastError, toastSuccess } from '../lib/stores/toasts.svelte.ts';
   import BoardColumn from '../lib/components/board/BoardColumn.svelte';
   import TaskModal from '../lib/components/TaskModal.svelte';
@@ -23,6 +24,8 @@
   import { fetchBoardTasks } from '../lib/services/tasks';
   import { errorMessage } from '../lib/utils/errors';
   import { t } from '../lib/i18n/index.svelte.ts';
+  import { fade } from 'svelte/transition';
+  import { jsonEqual } from '../lib/utils/equal';
 
   // State
   let columns = $state<models.Column[]>([]);
@@ -37,7 +40,33 @@
     ),
   );
   let loading = $state(true);
+  // Show the skeleton only when loading is slow; fast loads reveal content
+  // directly with a simple fade instead of flashing a skeleton.
+  let showSkeleton = $state(false);
+  $effect(() => {
+    if (!loading) {
+      showSkeleton = false;
+      return;
+    }
+    const timer = setTimeout(() => {
+      showSkeleton = true;
+    }, 160);
+    return () => clearTimeout(timer);
+  });
   let refreshing = $state(false);
+  // Only show the refreshing spinner if the reload takes noticeable time, so
+  // fast refreshes do not flash the indicator.
+  let showRefreshing = $state(false);
+  $effect(() => {
+    if (!refreshing) {
+      showRefreshing = false;
+      return;
+    }
+    const timer = setTimeout(() => {
+      showRefreshing = true;
+    }, 180);
+    return () => clearTimeout(timer);
+  });
   let loadError = $state('');
   let filters = getFilters();
   let settings = getSettings();
@@ -58,6 +87,27 @@
     void loadBoardTasks();
   });
 
+  // External refresh (`kantick refresh`): reload data in place so the board
+  // keeps filters, scroll position and any open modal.
+  let seenRefreshRevision = getRefreshRevision();
+  $effect(() => {
+    const revision = getRefreshRevision();
+    if (revision === seenRefreshRevision) return;
+    seenRefreshRevision = revision;
+    void refreshInPlace();
+  });
+
+  async function refreshInPlace() {
+    try {
+      const [cols, cats] = await Promise.all([App.GetColumns(), App.GetCategories()]);
+      if (!jsonEqual(columns, cols)) columns = cols;
+      if (!jsonEqual(categories, cats)) categories = cats;
+      await loadBoardTasks();
+    } catch (e) {
+      console.error('Error refreshing board data:', e);
+    }
+  }
+
   // Modal state
   let selectedTask = $state<models.BoardTask | null>(null);
   let showTaskModal = $state(false);
@@ -74,8 +124,8 @@
     loading = true;
     try {
       const [cols, cats] = await Promise.all([App.GetColumns(), App.GetCategories()]);
-      columns = cols;
-      categories = cats;
+      if (!jsonEqual(columns, cols)) columns = cols;
+      if (!jsonEqual(categories, cats)) categories = cats;
       await loadBoardTasks();
     } catch (e) {
       console.error('Error loading board data:', e);
@@ -120,17 +170,41 @@
       );
       // Ignore stale responses when filters/pages change quickly.
       if (revision !== loadRevision) return;
-      const nextTasks: Record<number, models.BoardTask[]> = {};
-      const nextTotals: Record<number, number> = {};
+      // Diff against the current state and only write changed slices so an
+      // unchanged refresh produces no re-render (and no visible flicker).
+      const activeIds = new Set(columns.map((col) => col.id));
+      const nextTasks: Record<number, models.BoardTask[]> = { ...tasksByColumn };
+      const nextTotals: Record<number, number> = { ...totalsByColumn };
       const nextPages: Record<number, number> = { ...columnPages };
-      for (const entry of entries) {
-        nextTasks[entry.columnId] = entry.result.tasks;
-        nextTotals[entry.columnId] = entry.result.total;
-        nextPages[entry.columnId] = entry.page;
+      let changed = false;
+      for (const key of Object.keys(nextTasks)) {
+        const id = Number(key);
+        if (!activeIds.has(id)) {
+          delete nextTasks[id];
+          delete nextTotals[id];
+          delete nextPages[id];
+          changed = true;
+        }
       }
-      tasksByColumn = nextTasks;
-      totalsByColumn = nextTotals;
-      columnPages = nextPages;
+      for (const entry of entries) {
+        if (!jsonEqual(tasksByColumn[entry.columnId] ?? [], entry.result.tasks)) {
+          nextTasks[entry.columnId] = entry.result.tasks;
+          changed = true;
+        }
+        if ((totalsByColumn[entry.columnId] ?? 0) !== entry.result.total) {
+          nextTotals[entry.columnId] = entry.result.total;
+          changed = true;
+        }
+        if ((columnPages[entry.columnId] ?? 1) !== entry.page) {
+          nextPages[entry.columnId] = entry.page;
+          changed = true;
+        }
+      }
+      if (changed) {
+        tasksByColumn = nextTasks;
+        totalsByColumn = nextTotals;
+        columnPages = nextPages;
+      }
     } catch (e) {
       if (revision !== loadRevision) return;
       console.error('Error loading board tasks:', e);
@@ -422,11 +496,12 @@
       </h1>
       <p class="page-subtitle">{t('board.subtitle')}</p>
     </div>
-    {#if refreshing && !loading}
+    {#if showRefreshing && !loading}
       <span
         class="inline-flex items-center gap-1.5 text-xs"
         style="color: var(--text-muted)"
         role="status"
+        transition:fade={{ duration: 120 }}
       >
         <span
           class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
@@ -443,21 +518,23 @@
 
   <!-- Board -->
   {#if loading}
-    <div class="flex min-h-0 flex-1 gap-4 overflow-hidden">
-      {#each [1, 2, 3] as i (i)}
-        <div class="card flex h-full min-w-[18rem] max-w-[28rem] flex-1 flex-col p-3">
-          <div class="mb-3 flex items-center gap-2">
-            <Skeleton width="0.75rem" height="0.75rem" />
-            <Skeleton width="55%" height="0.9rem" />
+    {#if showSkeleton}
+      <div class="view-reveal flex min-h-0 flex-1 gap-4 overflow-hidden">
+        {#each [1, 2, 3] as i (i)}
+          <div class="card flex h-full min-w-[18rem] max-w-[28rem] flex-1 flex-col p-3">
+            <div class="mb-3 flex items-center gap-2">
+              <Skeleton width="0.75rem" height="0.75rem" />
+              <Skeleton width="55%" height="0.9rem" />
+            </div>
+            <Skeleton width="100%" height="1.8rem" />
+            <div class="mt-3 space-y-2">
+              <Skeleton height="5rem" />
+              <Skeleton height="5rem" />
+            </div>
           </div>
-          <Skeleton width="100%" height="1.8rem" />
-          <div class="mt-3 space-y-2">
-            <Skeleton height="5rem" />
-            <Skeleton height="5rem" />
-          </div>
-        </div>
-      {/each}
-    </div>
+        {/each}
+      </div>
+    {/if}
   {:else if loadError}
     <div class="card flex flex-1 flex-col items-center justify-center p-8 text-center">
       <div
@@ -471,7 +548,7 @@
       <button class="btn btn-primary mt-4" onclick={loadAll}>{t('common.retry')}</button>
     </div>
   {:else}
-    <div class="min-h-0 min-w-0 flex-1" aria-busy={refreshing}>
+    <div class="view-reveal min-h-0 min-w-0 flex-1" aria-busy={refreshing}>
       <div
         class="scroll-area-x grid h-full min-h-0 gap-4 pb-2"
         style="grid-auto-flow: column; grid-auto-columns: minmax(16rem, 28rem); justify-content: safe center"

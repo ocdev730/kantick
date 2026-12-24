@@ -89,4 +89,16 @@ describe('theme store', () => {
     // jsdom doesn't implement matchMedia by default
     expect(prefersDark()).toBe(false);
   });
+
+  it('mirrors theme and palette to localStorage and clears the bootstrap background', () => {
+    applyTheme('dark', 'nord');
+    expect(localStorage.getItem('kantick-theme')).toBe('dark');
+    expect(localStorage.getItem('kantick-palette')).toBe('nord');
+
+    document.documentElement.style.backgroundColor = '#18181b';
+    applyTheme('light', 'clasico');
+    expect(localStorage.getItem('kantick-theme')).toBe('light');
+    expect(localStorage.getItem('kantick-palette')).toBe('clasico');
+    expect(document.documentElement.style.backgroundColor).toBe('');
+  });
 });

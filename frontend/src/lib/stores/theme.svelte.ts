@@ -73,6 +73,15 @@ export function applyTheme(mode: ThemeMode = state.value, palette?: string): voi
   const dark = mode === 'dark' || (mode === 'system' && prefersDark());
   html.classList.toggle('dark', dark);
   html.dataset.palette = state.palette;
+  // Drop the bootstrap inline background from index.html so the palette tokens
+  // take over, and mirror the choice for the next startup's early theme paint.
+  html.style.removeProperty('background-color');
+  try {
+    localStorage.setItem('kantick-theme', state.value);
+    localStorage.setItem('kantick-palette', state.palette);
+  } catch {
+    // localStorage can be unavailable (private mode); the DB remains the source.
+  }
 }
 
 /** Cycle through system -> dark -> light -> system (the palette does not change). */
