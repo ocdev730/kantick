@@ -15,6 +15,7 @@ import (
 	"task-todo/internal/models"
 	"task-todo/internal/parser"
 	"task-todo/internal/service"
+	"task-todo/internal/transfer"
 )
 
 // errDBUnavailable is returned by bindings when the database failed to start.
@@ -220,6 +221,65 @@ func (a *App) DeleteCategory(id int64) error {
 // ---------------------------------------------------------------------------
 // Task bindings
 // ---------------------------------------------------------------------------
+
+// ListActiveTasks returns every non-archived task (board + backlog), used by
+// the export dialog to let the user pick tasks.
+func (a *App) ListActiveTasks() ([]models.BoardTask, error) {
+	svc, err := a.backend()
+	if err != nil {
+		return nil, err
+	}
+	all := make([]models.BoardTask, 0)
+	collect := func(scoped func(models.TaskFilter) (models.TaskListResult, error)) error {
+		for page := 1; ; page++ {
+			res, err := scoped(models.TaskFilter{Page: page, PageSize: 200})
+			if err != nil {
+				return err
+			}
+			all = append(all, res.Tasks...)
+			if len(res.Tasks) == 0 || page*200 >= res.Total {
+				return nil
+			}
+		}
+	}
+	if err := collect(svc.GetBoardTasks); err != nil {
+		return nil, err
+	}
+	if err := collect(svc.GetBacklogTasks); err != nil {
+		return nil, err
+	}
+	return all, nil
+}
+
+// ExportTasks writes the selected active tasks (without time totals) to a ZIP.
+func (a *App) ExportTasks(ids []int64, destPath string) (transfer.ExportResult, error) {
+	svc, err := a.backend()
+	if err != nil {
+		return transfer.ExportResult{}, err
+	}
+	data, result, exErr := transfer.Export(svc, ids)
+	if exErr != nil {
+		return transfer.ExportResult{}, exErr
+	}
+	if err := os.WriteFile(destPath, data, 0o644); err != nil {
+		return transfer.ExportResult{}, err
+	}
+	return result, nil
+}
+
+// ImportTasksZip imports tasks from a ZIP as new unassigned tasks in the
+// backlog (no duplicate check).
+func (a *App) ImportTasksZip(srcPath string, dryRun bool) (transfer.ImportSummary, error) {
+	svc, err := a.backend()
+	if err != nil {
+		return transfer.ImportSummary{}, err
+	}
+	data, rerr := os.ReadFile(srcPath)
+	if rerr != nil {
+		return transfer.ImportSummary{}, rerr
+	}
+	return transfer.Import(svc, data, transfer.ImportOptions{DryRun: dryRun})
+}
 
 // GetBoardTasks returns board (column) tasks with filtering and pagination.
 //

@@ -13,6 +13,9 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as models$0 from "./internal/models/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as transfer$0 from "./internal/transfer/models.js";
 
 /**
  * AddTaskTime records a manual or timer time increment on a task.
@@ -112,6 +115,15 @@ export function EnsureDefaults(locale: string): $CancellablePromise<void> {
 }
 
 /**
+ * ExportTasks writes the selected active tasks (without time totals) to a ZIP.
+ */
+export function ExportTasks(ids: number[], destPath: string): $CancellablePromise<transfer$0.ExportResult> {
+    return $Call.ByID(2200595355, ids, destPath).then(($result: any) => {
+        return $$createType5($result);
+    });
+}
+
+/**
  * GetAppVersion returns the application version baked into the binary.
  */
 export function GetAppVersion(): $CancellablePromise<string> {
@@ -123,7 +135,7 @@ export function GetAppVersion(): $CancellablePromise<string> {
  */
 export function GetArchivedTasks(filter: models$0.TaskFilter): $CancellablePromise<models$0.TaskListResult> {
     return $Call.ByID(2977522265, filter).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType6($result);
     });
 }
 
@@ -132,7 +144,7 @@ export function GetArchivedTasks(filter: models$0.TaskFilter): $CancellablePromi
  */
 export function GetBacklogTasks(filter: models$0.TaskFilter): $CancellablePromise<models$0.TaskListResult> {
     return $Call.ByID(800729708, filter).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType6($result);
     });
 }
 
@@ -144,7 +156,7 @@ export function GetBacklogTasks(filter: models$0.TaskFilter): $CancellablePromis
  */
 export function GetBoardTasks(filter: models$0.TaskFilter): $CancellablePromise<models$0.TaskListResult> {
     return $Call.ByID(988324597, filter).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType6($result);
     });
 }
 
@@ -153,7 +165,7 @@ export function GetBoardTasks(filter: models$0.TaskFilter): $CancellablePromise<
  */
 export function GetCategories(): $CancellablePromise<models$0.Category[]> {
     return $Call.ByID(559270627).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType7($result);
     });
 }
 
@@ -162,7 +174,7 @@ export function GetCategories(): $CancellablePromise<models$0.Category[]> {
  */
 export function GetColumns(): $CancellablePromise<models$0.Column[]> {
     return $Call.ByID(280215594).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType8($result);
     });
 }
 
@@ -180,7 +192,7 @@ export function GetDatabasePath(): $CancellablePromise<string> {
  */
 export function GetLicenses(): $CancellablePromise<{ [_ in string]?: string }> {
     return $Call.ByID(2085809119).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType9($result);
     });
 }
 
@@ -189,7 +201,7 @@ export function GetLicenses(): $CancellablePromise<{ [_ in string]?: string }> {
  */
 export function GetMetrics(dateFrom: string, dateTo: string, includeBacklog: boolean): $CancellablePromise<models$0.MetricsResponse> {
     return $Call.ByID(208941472, dateFrom, dateTo, includeBacklog).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType10($result);
     });
 }
 
@@ -198,7 +210,7 @@ export function GetMetrics(dateFrom: string, dateTo: string, includeBacklog: boo
  */
 export function GetSettings(): $CancellablePromise<{ [_ in string]?: string }> {
     return $Call.ByID(2554697378).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType9($result);
     });
 }
 
@@ -214,7 +226,7 @@ export function GetStartupError(): $CancellablePromise<string> {
  */
 export function GetTaskChanges(taskID: number, limit: number, offset: number): $CancellablePromise<models$0.TaskChange[]> {
     return $Call.ByID(3995331955, taskID, limit, offset).then(($result: any) => {
-        return $$createType11($result);
+        return $$createType12($result);
     });
 }
 
@@ -224,6 +236,26 @@ export function GetTaskChanges(taskID: number, limit: number, offset: number): $
 export function GetTaskTimeEntries(taskID: number): $CancellablePromise<models$0.TimeEntry[]> {
     return $Call.ByID(3096329669, taskID).then(($result: any) => {
         return $$createType1($result);
+    });
+}
+
+/**
+ * ImportTasksZip imports tasks from a ZIP as new unassigned tasks in the
+ * backlog (no duplicate check).
+ */
+export function ImportTasksZip(srcPath: string, dryRun: boolean): $CancellablePromise<transfer$0.ImportSummary> {
+    return $Call.ByID(1458140541, srcPath, dryRun).then(($result: any) => {
+        return $$createType13($result);
+    });
+}
+
+/**
+ * ListActiveTasks returns every non-archived task (board + backlog), used by
+ * the export dialog to let the user pick tasks.
+ */
+export function ListActiveTasks(): $CancellablePromise<models$0.BoardTask[]> {
+    return $Call.ByID(3280247019).then(($result: any) => {
+        return $$createType15($result);
     });
 }
 
@@ -246,7 +278,7 @@ export function ParseDuration(input: string): $CancellablePromise<number> {
  */
 export function PreviewTimerSession(taskID: number, segments: models$0.TimerSegment[]): $CancellablePromise<models$0.TimerSessionPreview> {
     return $Call.ByID(2710096272, taskID, segments).then(($result: any) => {
-        return $$createType12($result);
+        return $$createType16($result);
     });
 }
 
@@ -322,11 +354,15 @@ const $$createType1 = $Create.Array($$createType0);
 const $$createType2 = models$0.Category.createFrom;
 const $$createType3 = models$0.Column.createFrom;
 const $$createType4 = models$0.Task.createFrom;
-const $$createType5 = models$0.TaskListResult.createFrom;
-const $$createType6 = $Create.Array($$createType2);
-const $$createType7 = $Create.Array($$createType3);
-const $$createType8 = $Create.Map($Create.Any, $Create.Any);
-const $$createType9 = models$0.MetricsResponse.createFrom;
-const $$createType10 = models$0.TaskChange.createFrom;
-const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = models$0.TimerSessionPreview.createFrom;
+const $$createType5 = transfer$0.ExportResult.createFrom;
+const $$createType6 = models$0.TaskListResult.createFrom;
+const $$createType7 = $Create.Array($$createType2);
+const $$createType8 = $Create.Array($$createType3);
+const $$createType9 = $Create.Map($Create.Any, $Create.Any);
+const $$createType10 = models$0.MetricsResponse.createFrom;
+const $$createType11 = models$0.TaskChange.createFrom;
+const $$createType12 = $Create.Array($$createType11);
+const $$createType13 = transfer$0.ImportSummary.createFrom;
+const $$createType14 = models$0.BoardTask.createFrom;
+const $$createType15 = $Create.Array($$createType14);
+const $$createType16 = models$0.TimerSessionPreview.createFrom;
