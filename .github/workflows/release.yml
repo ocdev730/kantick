@@ -15,11 +15,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
 
@@ -40,7 +40,7 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item bin/KanTick-amd64-installer.exe "dist/KanTick-v$version-windows-amd64-installer.exe"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: dist/*
@@ -50,11 +50,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
 
@@ -76,7 +76,7 @@ jobs:
           mkdir -p dist
           cp "build/deb/kantick_${version}_amd64.deb" "dist/"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: deb
           path: dist/*
@@ -95,9 +95,10 @@ jobs:
           dnf install -y gcc pkgconf-pkg-config gtk4-devel \
             webkitgtk6.0-devel nodejs npm rpm-build
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache: false
 
       - name: Install Wails CLI
         run: |
@@ -111,7 +112,7 @@ jobs:
           mkdir -p dist
           cp build/rpm/RPMS/x86_64/kantick-"${version}"-*.rpm dist/
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: rpm
           path: dist/*
@@ -131,7 +132,7 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
@@ -139,7 +140,7 @@ jobs:
       - name: List release files
         run: ls -lh dist
 
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           files: dist/*
           generate_release_notes: true
