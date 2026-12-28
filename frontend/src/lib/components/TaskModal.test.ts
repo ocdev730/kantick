@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const getTaskChanges = vi.fn();
 const getTaskTimeEntries = vi.fn();
+const getTask = vi.fn();
 const addTaskTime = vi.fn();
 const updateTaskTime = vi.fn();
 const deleteTaskTime = vi.fn();
@@ -10,6 +11,7 @@ const previewTimerSession = vi.fn();
 const saveTimerSession = vi.fn();
 
 vi.mock('../../../bindings/task-todo/app', () => ({
+  GetTask: (...args: unknown[]) => getTask(...args),
   GetTaskChanges: (...args: unknown[]) => getTaskChanges(...args),
   GetTaskTimeEntries: (...args: unknown[]) => getTaskTimeEntries(...args),
   AddTaskTime: (...args: unknown[]) => addTaskTime(...args),
@@ -25,6 +27,7 @@ vi.mock('../../../bindings/task-todo/app', () => ({
 import TaskModal from './TaskModal.svelte';
 import TimerPendingDialog from './TimerPendingDialog.svelte';
 import * as models from '../../../bindings/task-todo/internal/models';
+import { requestRefresh } from '../stores/refresh.svelte.ts';
 import { isTimerActive, isTimerRunning, resetTimerState } from '../stores/timer.svelte.ts';
 import { todayISO } from '../utils/dates';
 
@@ -53,6 +56,7 @@ const timeEntry = new models.TimeEntry({
 describe('TaskModal', () => {
   beforeEach(() => {
     resetTimerState();
+    getTask.mockReset();
     getTaskChanges.mockReset();
     getTaskTimeEntries.mockReset().mockResolvedValue([timeEntry]);
     addTaskTime.mockReset().mockResolvedValue(new models.TimeEntry({ id: 11 }));
@@ -72,6 +76,64 @@ describe('TaskModal', () => {
   afterEach(() => {
     resetTimerState();
     vi.useRealTimers();
+  });
+
+  it('refreshes task data and the open history tab on external refresh', async () => {
+    getTaskChanges.mockResolvedValue([]);
+    render(TaskModal, {
+      props: {
+        open: true,
+        task,
+        columns: [{ id: 1, name: 'Pendiente', color: '#000' }],
+        categories: [{ id: 1, name: 'Sin categoría', color: '#000', icon: '📋' }],
+      },
+    });
+
+    await fireEvent.click(screen.getByText('Historial'));
+    await waitFor(() => expect(getTaskChanges).toHaveBeenCalledWith(1, 50, 0));
+
+    // External CLI change while the modal stays open.
+    getTask.mockResolvedValue(
+      new models.Task({
+        id: 1,
+        title: 'Tarea actualizada',
+        description: '<p>hola</p>',
+        column_id: 1,
+        category_id: 1,
+        assignee: 'CODEX-1',
+        start_date: '2026-12-16',
+        end_date: '2026-12-16',
+        total_seconds: 7200,
+      }),
+    );
+    getTaskChanges.mockResolvedValue([
+      {
+        id: 9,
+        task_id: 1,
+        change_type: 'release',
+        field: 'assignee',
+        old_value: 'CODEX-1',
+        new_value: '',
+        actor: 'CODEX-1',
+        changed_at: '2026-12-16T18:00:00Z',
+      },
+    ]);
+
+    requestRefresh();
+
+    await waitFor(() => {
+      expect(screen.getByText('Liberada')).toBeTruthy();
+      expect(screen.getByText('CODEX-1')).toBeTruthy();
+    });
+
+    // Switch to the task tab: fields and assignee were refreshed too.
+    await fireEvent.click(screen.getByText('Tarea'));
+    await waitFor(() => {
+      expect((screen.getByLabelText('Título') as HTMLTextAreaElement).value).toBe(
+        'Tarea actualizada',
+      );
+      expect(screen.getByText('CODEX-1')).toBeTruthy();
+    });
   });
 
   it('shows the history entries and hides raw description HTML', async () => {

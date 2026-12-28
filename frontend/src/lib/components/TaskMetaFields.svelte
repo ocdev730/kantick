@@ -15,6 +15,7 @@
     layout = 'grid',
     disabled = false,
     dateError = '',
+    assignee = '',
   }: {
     columns?: { id: number; name: string; color: string }[];
     categories?: { id: number; name: string; color: string; icon: string }[];
@@ -27,6 +28,7 @@
     layout?: 'grid' | 'sidebar';
     disabled?: boolean;
     dateError?: string;
+    assignee?: string;
   } = $props();
 
   const labelClass = 'mb-1 block text-xs font-medium';
@@ -85,6 +87,22 @@
   </div>
   {#if dateError}
     <p class="text-xs" role="alert" style="color: var(--danger)">{dateError}</p>
+  {/if}
+
+  {#if assignee}
+    <div>
+      <span id="task-assignee-label" class={labelClass} style="color: var(--text-secondary)">
+        {t('task.assignee')}
+      </span>
+      <p
+        id="task-assignee"
+        class="input flex items-center"
+        aria-labelledby="task-assignee-label"
+        style="color: var(--text)"
+      >
+        {assignee}
+      </p>
+    </div>
   {/if}
 
   <div>

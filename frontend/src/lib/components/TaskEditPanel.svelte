@@ -21,6 +21,7 @@
     dailyAverage = 0,
     hoursPerDay = 8,
     dateError = '',
+    assignee = '',
   }: {
     documentMode?: boolean;
     readOnly?: boolean;
@@ -38,6 +39,7 @@
     dailyAverage?: number;
     hoursPerDay?: number;
     dateError?: string;
+    assignee?: string;
   } = $props();
 
   let toolbarHost = $state<HTMLDivElement | null>(null);
@@ -153,6 +155,7 @@
     {totalSeconds}
     {columns}
     {categories}
+    {assignee}
     {durationFormat}
     layout={documentMode ? 'sidebar' : 'grid'}
     disabled={readOnly}

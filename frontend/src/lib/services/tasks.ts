@@ -55,6 +55,19 @@ export async function fetchArchivedTasks(filter: models.TaskFilter): Promise<Tas
 }
 
 /**
+ * Fetches one task by id (fresh data from SQLite).
+ * @param taskId - Task id.
+ * @returns The task or null when it no longer exists.
+ */
+export async function fetchTask(taskId: number): Promise<models.Task | null> {
+  try {
+    return (await App.GetTask(taskId)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * @param taskId - Task id.
  * @returns Time entries for the task (newest first).
  */

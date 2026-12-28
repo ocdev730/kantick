@@ -137,7 +137,7 @@ func (d *DB) DeleteColumn(id int64) error {
 				return fmt.Errorf("move task %d to backlog: %w", taskID, err)
 			}
 			nextPosition++
-			if err := logChange(tx, taskID, "move", "column_id", columnName, "Backlog"); err != nil {
+			if err := logChange(tx, d.actor, taskID, "move", "column_id", columnName, "Backlog"); err != nil {
 				return err
 			}
 		}

@@ -15,6 +15,7 @@
     category_id: number;
     category_name: string;
     category_color: string;
+    assignee?: string;
     start_date: string;
     end_date: string;
     total_seconds: number;
@@ -225,6 +226,16 @@
             style="background-color: {task.category_color || '#9ca3af'}"
           ></span>
           {task.category_name}
+        </span>
+      {/if}
+      {#if task.assignee}
+        <span
+          class="inline-flex items-center gap-1"
+          style="color: var(--text-secondary)"
+          title={t('task.assignee')}
+        >
+          <Icon name="tag" size={12} />
+          {task.assignee}
         </span>
       {/if}
       {#if dateLabel()}

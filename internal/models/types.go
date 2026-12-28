@@ -26,6 +26,7 @@ type Task struct {
 	Description  string `json:"description"`
 	ColumnID     *int64 `json:"column_id,omitempty"` // NULL = backlog
 	CategoryID   int64  `json:"category_id"`
+	Assignee     string `json:"assignee"` // empty = unassigned; free-form name (agent or human)
 	StartDate    string `json:"start_date"`
 	EndDate      string `json:"end_date"`
 	TotalSeconds int    `json:"total_seconds"`
@@ -74,6 +75,7 @@ type TaskChange struct {
 	Field      string `json:"field,omitempty"`
 	OldValue   string `json:"old_value,omitempty"`
 	NewValue   string `json:"new_value,omitempty"`
+	Actor      string `json:"actor,omitempty"` // who made the change (empty = local UI)
 	ChangedAt  string `json:"changed_at"`
 }
 
@@ -86,6 +88,7 @@ type TaskSummary struct {
 // BoardTask is a DTO that enriches a Task with category display info and computed fields.
 type BoardTask struct {
 	Task
+	ColumnName    string  `json:"column_name"`
 	CategoryName  string  `json:"category_name"`
 	CategoryColor string  `json:"category_color"`
 	DailyAvg      float64 `json:"daily_avg"`
@@ -154,6 +157,8 @@ type TaskFilter struct {
 	Search      string  `json:"search"`
 	CategoryIDs []int64 `json:"category_ids"`
 	Columns     []int64 `json:"columns"` // visible column IDs
+	Assignee    string  `json:"assignee"`   // exact assignee name; empty = any
+	Unassigned  bool    `json:"unassigned"` // only tasks with assignee = ""
 	SortBy      string  `json:"sort_by"` // position, recent, oldest, most_hours, least_hours
 	Page        int     `json:"page"`
 	PageSize    int     `json:"page_size"`

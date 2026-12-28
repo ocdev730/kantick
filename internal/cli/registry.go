@@ -41,6 +41,7 @@ var GlobalFlags = []FlagDef{
 	{Name: "--page-size", Type: "int", Desc: "page size (default 50, max 200)", Default: "50"},
 	{Name: "--limit", Type: "int", Desc: "shortcut: page size on page 1 (max 200)"},
 	{Name: "--dry-run", Type: "bool", Desc: "show the change without writing to the database"},
+	{Name: "--actor", Type: "string", Desc: "who performs the change (audit log; claim/release require it; default cli)"},
 	{Name: "--quiet", Aliases: []string{"-q"}, Type: "bool", Desc: "errors only"},
 	{Name: "--no-color", Type: "bool", Desc: "no colors or styling"},
 	{Name: "--help", Aliases: []string{"-h"}, Type: "bool", Desc: "show help"},
@@ -209,6 +210,8 @@ var Commands = []CommandDef{
 					fDefault("--scope", "string", "set to list", "board", "board", "backlog", "archived", "all"),
 					f("--column", "string[]", "filter by column (ID, name or alias; repeatable)"),
 					f("--category", "string[]", "filter by category (ID or name; repeatable)"),
+					f("--assignee", "string", "filter by assignee name (case-insensitive), or 'none' for unassigned"),
+					f("--unassigned", "bool", "only unassigned tasks (same as --assignee none)"),
 					f("--search", "string", "search title and visible description text"),
 					f("--from", "string", "start date YYYY-MM-DD (overlap with the task)"),
 					f("--to", "string", "end date YYYY-MM-DD (overlap with the task)"),
@@ -222,7 +225,7 @@ var Commands = []CommandDef{
 					"kantick task list --scope all --all --ndjson",
 				},
 				Errors: []string{"COLUMN_NOT_FOUND", "AMBIGUOUS_COLUMN", "CATEGORY_NOT_FOUND", "AMBIGUOUS_CATEGORY", "LIMIT_TOO_LARGE", "ALL_REQUIRES_MACHINE_OUTPUT", "DATE_INVALID", "DATE_RANGE_INVALID"},
-				Output: "--json: {ok, tasks, total, page, page_size, has_more} · --ndjson with --all: one task per line",
+				Output: "--json: {ok, tasks (Task + column_name/category_name), total, page, page_size, has_more} · --ndjson with --all: one task per line",
 			},
 			{
 				Name:     "show",
@@ -296,6 +299,67 @@ var Commands = []CommandDef{
 				},
 				Errors: []string{"NOT_FOUND", "INVALID_ID", "COLUMN_NOT_FOUND", "AMBIGUOUS_COLUMN", "DESTINATION_REQUIRED", "CONFLICTING_FLAGS", "EDGE_COLUMN"},
 				Output: "--json: {ok, task, moved_to}",
+			},
+			{
+				Name:     "next",
+				Summary:  "Atomically claims the first free task (by column/task order) for an actor",
+				Synopsis: "kantick task next --actor NAME [--column C ...] [--json]",
+				Flags: []FlagDef{
+					f("--column", "string[]", "restrict to these columns (ID, name or alias; repeatable; default: any board column)"),
+				},
+				Examples: []string{
+					`kantick task next --column "In progress" --actor "codex-1" --json`,
+					`kantick task next --actor "coder" --json`,
+				},
+				Errors: []string{"ACTOR_REQUIRED", "COLUMN_NOT_FOUND", "AMBIGUOUS_COLUMN", "INVALID_ARGUMENT"},
+				Output: "--json: {ok, task: taskDetail|null} · when no free task exists task is null",
+			},
+			{
+				Name:     "claim",
+				Summary:  "Claims a task for an agent/human (atomic: fails if someone else owns it)",
+				Synopsis: "kantick task claim ID --actor NAME [--json]",
+				Args:     []string{"ID"},
+				Examples: []string{
+					`kantick task claim 12 --actor "codex-1" --json`,
+					`kantick task list --assignee none --json`,
+				},
+				Errors: []string{"NOT_FOUND", "INVALID_ID", "ACTOR_REQUIRED", "TASK_CLAIMED"},
+				Output: "--json: {ok, task} · already owned by the same actor is a no-op success",
+			},
+			{
+				Name:     "release",
+				Summary:  "Releases a claimed task so another agent/human can take it",
+				Synopsis: "kantick task release ID --actor NAME [--force] [--json]",
+				Args:     []string{"ID"},
+				Flags:    []FlagDef{f("--force", "bool", "release even if another actor holds the task (admin recovery)")},
+				Examples: []string{
+					`kantick task release 12 --actor "codex-1" --json`,
+					`kantick task release 12 --actor "admin" --force --json`,
+				},
+				Errors: []string{"NOT_FOUND", "INVALID_ID", "ACTOR_REQUIRED", "TASK_CLAIMED"},
+				Output: "--json: {ok, task} · already unassigned is a no-op success",
+			},
+			{
+				Name:     "assign",
+				Summary:  "Assigns a task to a free-form name (admin: overrides the current holder)",
+				Synopsis: "kantick task assign ID NAME [--actor NAME] [--json]",
+				Args:     []string{"ID", "NAME"},
+				Examples: []string{
+					`kantick task assign 12 "codex-1" --actor planner --json`,
+				},
+				Errors: []string{"NOT_FOUND", "INVALID_ID", "ASSIGNEE_REQUIRED"},
+				Output: "--json: {ok, task} · idempotent when the name is already set",
+			},
+			{
+				Name:     "unassign",
+				Summary:  "Clears a task's assignee (admin)",
+				Synopsis: "kantick task unassign ID [--actor NAME] [--json]",
+				Args:     []string{"ID"},
+				Examples: []string{
+					`kantick task unassign 12 --actor planner --json`,
+				},
+				Errors: []string{"NOT_FOUND", "INVALID_ID"},
+				Output: "--json: {ok, task} · idempotent when already unassigned",
 			},
 			{
 				Name:     "archive",
@@ -617,13 +681,25 @@ const briefCard = `# KanTick CLI — agent guide
 
 ## Rules
 - Every invocation is independent (no session state).
+- Task ownership: kantick task claim ID --actor NAME --json before working on a
+  task (atomic: fails with TASK_CLAIMED if another actor owns it; idempotent for
+  the same actor). Or take the first free task in one step:
+  kantick task next --column "In progress" --actor NAME --json (task null if none).
+  Release with kantick task release ID --actor NAME --json (--force overrides the
+  holder). Planners can use kantick task assign ID NAME / unassign ID (free-form,
+  overrides the holder). Filter work with --assignee NAME or --unassigned
+  (--assignee none is also accepted unless an actor is literally named none).
+- --actor NAME (global flag) is recorded in the audit log; claim/release
+  require it explicitly. The default for other writes is cli.
+- Actor/assignee names are case-insensitive: stored and filtered UPPERCASE
+  (codex-1 and Codex-1 are the same actor).
 - Identities: task = numeric ID. Column = ID, name or alias.
   Discover the map with: kantick board --json   (includes columns[{id,name,position}])
   Never assume column names: "Pending/In progress/Done" are only editable seeds.
 - Always add --json. With --json, errors go to stderr as JSON:
   {"ok":false,"error":{"code":"COLUMN_NOT_FOUND","message":"...","hint":"...","choices":[...]}}
 - No prompts without a TTY: a missing destination/confirmation returns an error with choices.
-- Listings are paginated: default 50, max 200. Filter (--column/--category/--search) before --all.
+- Listings are paginated: default 50, max 200. Filter (--column/--category/--assignee/--search) before --all.
   --all requires --json/--ndjson/--yes. To avoid fetching everything: --limit N or --page N.
 - Writes accept --dry-run (changes nothing). Deleting/clearing requires --yes.
 - Dates: YYYY-MM-DD. Durations: 30m, 2h, 1.5h, 1d(=8h), "2h 30m".
@@ -640,6 +716,23 @@ Find tasks without fetching everything:
 Create a task:
   kantick task add "Review PR" --column "In progress" --category "Backend" --json
   (options: --backlog, --start, --end, --desc, --desc-file)
+Claim / release (worker coordination):
+  kantick task next --column "In progress" --actor "codex-1" --json
+  kantick task claim 12 --actor "codex-1" --json
+  kantick task release 12 --actor "codex-1" --json
+  kantick task list --column "In progress" --unassigned --json
+Assign / unassign (planner/admin):
+  kantick task assign 12 "codex-1" --actor planner --json
+  kantick task unassign 12 --actor planner --json
+Worker loop (your external runner defines the flow and the agent):
+  1. kantick task next --column "In progress" --actor AGENT --json
+     (task null = nothing free; poll again later or exit)
+  2. run your agent with the task prompt (worktree/container isolation is yours)
+  3. kantick task desc append ID --file report.md --actor AGENT --json
+  4. kantick task move ID --column "Review" --actor AGENT --json
+  5. kantick task release ID --actor AGENT --json
+  Writes show in an open KanTick window automatically; app closed is fine too.
+  Dead worker holding a task: kantick task release ID --actor admin --force --json
 Move:
   kantick task move 12 --column "Done" --json
   kantick task move 12 --right --json        # next column by position
@@ -664,6 +757,9 @@ AMBIGUOUS_COLUMN → use the ID
 NOT_FOUND (exit 2) → check the ID with task show / task list
 LIMIT_TOO_LARGE → max 200, use pagination or --all
 CONFIRMATION_REQUIRED → repeat with --yes
+TASK_CLAIMED → the task is owned by another actor; pick another task or list --assignee none
+ACTOR_REQUIRED → add --actor NAME
+ASSIGNEE_REQUIRED → task assign needs a non-empty NAME
 `
 
 // findCommand resolves a path of command names from the root.

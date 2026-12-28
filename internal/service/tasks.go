@@ -67,6 +67,52 @@ func (s *Service) UpdateTask(id int64, task models.Task) error {
 	return s.db.UpdateTask(id, task)
 }
 
+// SetActor sets the identity recorded in the audit log by subsequent writes.
+// Only single-threaded CLI invocations use it; the GUI leaves it empty.
+func (s *Service) SetActor(actor string) {
+	s.db.SetActor(actor)
+}
+
+// ClaimTask assigns a task to actor atomically.
+func (s *Service) ClaimTask(id int64, actor string) (models.Task, error) {
+	return s.db.ClaimTask(id, actor)
+}
+
+// ReleaseTask clears the task's assignee when actor is the current holder.
+func (s *Service) ReleaseTask(id int64, actor string) (models.Task, error) {
+	return s.db.ReleaseTask(id, actor)
+}
+
+// ForceReleaseTask clears the task's assignee regardless of the current holder.
+func (s *Service) ForceReleaseTask(id int64, actor string) (models.Task, error) {
+	return s.db.ForceReleaseTask(id, actor)
+}
+
+// AssignTask assigns a task to a free-form name administratively.
+func (s *Service) AssignTask(id int64, actor, assignee string) (models.Task, error) {
+	return s.db.AssignTask(id, actor, assignee)
+}
+
+// UnassignTask clears a task's assignee administratively.
+func (s *Service) UnassignTask(id int64, actor string) (models.Task, error) {
+	return s.db.UnassignTask(id, actor)
+}
+
+// PeekNextTask returns the first free task without claiming it.
+func (s *Service) PeekNextTask(columnIDs []int64) (models.Task, bool, error) {
+	return s.db.PeekNextTask(columnIDs)
+}
+
+// ClaimNextTask atomically claims the first free task for actor.
+func (s *Service) ClaimNextTask(actor string, columnIDs []int64) (models.Task, bool, error) {
+	return s.db.ClaimNextTask(actor, columnIDs)
+}
+
+// ListAssignees returns the distinct assignee names currently used.
+func (s *Service) ListAssignees() ([]string, error) {
+	return s.db.ListAssignees()
+}
+
 // DeleteTask deletes a task by ID.
 func (s *Service) DeleteTask(id int64) error {
 	return s.db.DeleteTask(id)

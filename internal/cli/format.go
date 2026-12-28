@@ -88,7 +88,7 @@ func categoryNameMap(cats []models.Category) map[int64]string {
 // printTasksTable renders tasks in a compact aligned table.
 func printTasksTable(w io.Writer, tasks []models.BoardTask, colNames map[int64]string) {
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "ID\tTITLE\tCOLUMN\tCATEGORY\tTIME")
+	fmt.Fprintln(tw, "ID\tTITLE\tCOLUMN\tCATEGORY\tASSIGNEE\tTIME")
 	for _, t := range tasks {
 		col := "Backlog"
 		if t.ColumnID != nil {
@@ -105,7 +105,11 @@ func printTasksTable(w io.Writer, tasks []models.BoardTask, colNames map[int64]s
 		if cat == "" {
 			cat = "-"
 		}
-		fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s\n", t.ID, truncateRunes(t.Title, 60), col, cat, formatDuration(t.TotalSeconds))
+		assignee := t.Assignee
+		if assignee == "" {
+			assignee = "-"
+		}
+		fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s\t%s\n", t.ID, truncateRunes(t.Title, 60), col, cat, assignee, formatDuration(t.TotalSeconds))
 	}
 	_ = tw.Flush()
 }

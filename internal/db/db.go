@@ -126,6 +126,19 @@ func (d *DB) AllRichText() ([]string, error) {
 // DB wraps a SQLite connection and provides domain-specific query methods.
 type DB struct {
 	conn *sql.DB
+
+	// actor is recorded in the audit log for mutations performed through this
+	// DB handle. The CLI sets it per invocation; the GUI leaves it empty (local
+	// UI). The GUI shares one DB across concurrent requests, so it never mutates
+	// actor after construction.
+	actor string
+}
+
+// SetActor sets the identity recorded in audit entries created from now on.
+// Only single-threaded CLI invocations use it. Names are normalized to
+// UPPERCASE (trimmed) so they match the stored assignee values.
+func (d *DB) SetActor(actor string) {
+	d.actor = strings.ToUpper(strings.TrimSpace(actor))
 }
 
 // New opens a SQLite database at the given path and configures connection settings.

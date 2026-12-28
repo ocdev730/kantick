@@ -18,6 +18,11 @@ export class BoardTask {
      */
     "column_id"?: number | null;
     "category_id": number;
+
+    /**
+     * empty = unassigned; free-form name (agent or human)
+     */
+    "assignee": string;
     "start_date": string;
     "end_date": string;
     "total_seconds": number;
@@ -26,6 +31,7 @@ export class BoardTask {
     "archived": boolean;
     "created_at": string;
     "updated_at": string;
+    "column_name": string;
     "category_name": string;
     "category_color": string;
     "daily_avg": number;
@@ -43,6 +49,9 @@ export class BoardTask {
         }
         if (!("category_id" in $$source)) {
             this["category_id"] = 0;
+        }
+        if (!("assignee" in $$source)) {
+            this["assignee"] = "";
         }
         if (!("start_date" in $$source)) {
             this["start_date"] = "";
@@ -67,6 +76,9 @@ export class BoardTask {
         }
         if (!("updated_at" in $$source)) {
             this["updated_at"] = "";
+        }
+        if (!("column_name" in $$source)) {
+            this["column_name"] = "";
         }
         if (!("category_name" in $$source)) {
             this["category_name"] = "";
@@ -399,6 +411,11 @@ export class Task {
      */
     "column_id"?: number | null;
     "category_id": number;
+
+    /**
+     * empty = unassigned; free-form name (agent or human)
+     */
+    "assignee": string;
     "start_date": string;
     "end_date": string;
     "total_seconds": number;
@@ -421,6 +438,9 @@ export class Task {
         }
         if (!("category_id" in $$source)) {
             this["category_id"] = 0;
+        }
+        if (!("assignee" in $$source)) {
+            this["assignee"] = "";
         }
         if (!("start_date" in $$source)) {
             this["start_date"] = "";
@@ -473,6 +493,11 @@ export class TaskChange {
     "field"?: string;
     "old_value"?: string;
     "new_value"?: string;
+
+    /**
+     * who made the change (empty = local UI)
+     */
+    "actor"?: string;
     "changed_at": string;
 
     /** Creates a new TaskChange instance. */
@@ -517,6 +542,16 @@ export class TaskFilter {
     "columns": number[];
 
     /**
+     * exact assignee name; empty = any
+     */
+    "assignee": string;
+
+    /**
+     * only tasks with assignee = ""
+     */
+    "unassigned": boolean;
+
+    /**
      * position, recent, oldest, most_hours, least_hours
      */
     "sort_by": string;
@@ -539,6 +574,12 @@ export class TaskFilter {
         }
         if (!("columns" in $$source)) {
             this["columns"] = [];
+        }
+        if (!("assignee" in $$source)) {
+            this["assignee"] = "";
+        }
+        if (!("unassigned" in $$source)) {
+            this["unassigned"] = false;
         }
         if (!("sort_by" in $$source)) {
             this["sort_by"] = "";

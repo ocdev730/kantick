@@ -10,6 +10,7 @@ import (
 
 	"task-todo/internal/appdir"
 	"task-todo/internal/db"
+	"task-todo/internal/refresh"
 	"task-todo/internal/service"
 )
 
@@ -43,16 +44,17 @@ type env struct {
 	errOut         io.Writer
 	stdin          io.Reader
 
-	jsonOut  bool
-	ndjson   bool
-	dryRun   bool
-	quiet    bool
-	noColor  bool
-	dataDir  string
+	jsonOut    bool
+	ndjson     bool
+	dryRun     bool
+	quiet      bool
+	noColor    bool
+	dataDir    string
 	svc        *service.Service
 	aliases    map[string]int64
 	loadedAs   bool
 	restoreEnv func()
+	actor      string
 }
 
 // Main is the entry point used by main.go for CLI invocations.
@@ -135,6 +137,7 @@ func (e *env) openService() (*service.Service, error) {
 		_ = conn.Close()
 		return nil, newErr("DB_UNAVAILABLE", 3, "could not load settings: %v", err)
 	}
+	svc.SetActor(e.actor)
 	e.svc = svc
 	return svc, nil
 }
@@ -383,11 +386,61 @@ func Run(args []string, opts Options) int {
 			return e.fail(err)
 		}
 	}
+	if !e.dryRun && refreshAfterWriteCommands[key] {
+		e.notifyRefreshBestEffort()
+	}
 	return 0
 }
 
 func (e *env) briefRequested(p *parsed) bool {
 	return p.has("brief")
+}
+
+// refreshAfterWriteCommands are the commands whose success should ask a
+// running GUI window to reload its data. The notification is best-effort: when
+// the app is closed there is no window to notify, the data is already saved in
+// SQLite and the next launch reads it fresh.
+var refreshAfterWriteCommands = map[string]bool{
+	"task add":          true,
+	"task edit":         true,
+	"task move":         true,
+	"task next":         true,
+	"task claim":        true,
+	"task release":      true,
+	"task assign":       true,
+	"task unassign":     true,
+	"task archive":      true,
+	"task unarchive":    true,
+	"task duplicate":    true,
+	"task rm":           true,
+	"task desc set":     true,
+	"task desc append":  true,
+	"task desc prepend": true,
+	"task desc clear":   true,
+	"time add":          true,
+	"time edit":         true,
+	"time rm":           true,
+	"columns add":       true,
+	"columns rename":    true,
+	"columns rm":        true,
+	"columns reorder":   true,
+	"categories add":    true,
+	"categories rename": true,
+	"categories rm":     true,
+	"alias set":         true,
+	"alias rm":          true,
+	"settings set":      true,
+	"import":            true,
+}
+
+// notifyRefreshBestEffort asks the running app to reload, ignoring every error
+// (not running, stale token, unreachable control channel).
+func (e *env) notifyRefreshBestEffort() {
+	dir, err := e.resolveDataDir()
+	if err != nil {
+		return
+	}
+	_ = refresh.Trigger(dir)
 }
 
 // applyGlobals configures profile, data dir and output mode from parsed flags.
@@ -397,6 +450,10 @@ func (e *env) applyGlobals(p *parsed) {
 	e.dryRun = p.has("dry-run")
 	e.quiet = p.has("quiet")
 	e.noColor = p.has("no-color")
+	e.actor = strings.TrimSpace(p.str("actor"))
+	if e.actor == "" {
+		e.actor = "cli"
+	}
 
 	profile := p.str("profile")
 	if profile == "" {
@@ -427,4 +484,3 @@ func (e *env) applyGlobals(p *parsed) {
 		}
 	}
 }
-

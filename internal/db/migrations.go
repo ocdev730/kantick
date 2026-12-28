@@ -109,6 +109,14 @@ var migrations = []migration{
 
 		UPDATE tasks SET total_seconds = 0;`,
 	},
+	{
+		version: 3,
+		sql: `
+		ALTER TABLE tasks ADD COLUMN assignee TEXT NOT NULL DEFAULT '';
+		ALTER TABLE task_changes ADD COLUMN actor TEXT NOT NULL DEFAULT '';
+
+		CREATE INDEX idx_tasks_assignee ON tasks(assignee);`,
+	},
 }
 
 // Migrate runs all pending migrations in order.

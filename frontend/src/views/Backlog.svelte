@@ -3,7 +3,12 @@
   import * as App from '../../bindings/task-todo/app';
   import * as models from '../../bindings/task-todo/internal/models';
   import { getSettings, getSettingValue } from '../lib/stores/settings.svelte.ts';
-  import { getFilters, getSortBy, setSortBy } from '../lib/stores/filters.svelte.ts';
+  import {
+    getFilters,
+    getSortBy,
+    setSortBy,
+    ASSIGNEE_UNASSIGNED,
+  } from '../lib/stores/filters.svelte.ts';
   import {
     getPageSize,
     getCurrentPage,
@@ -74,6 +79,7 @@
   let loadError = $state('');
   let columns = $state<models.Column[]>([]);
   let categories = $state<models.Category[]>([]);
+  let assignees = $state<string[]>([]);
 
   // Modal state
   let selectedTask = $state<models.BoardTask | null>(null);
@@ -107,9 +113,14 @@
 
   async function refreshInPlace() {
     try {
-      const [cols, cats] = await Promise.all([App.GetColumns(), App.GetCategories()]);
+      const [cols, cats, names] = await Promise.all([
+        App.GetColumns(),
+        App.GetCategories(),
+        App.GetAssignees(),
+      ]);
       if (!jsonEqual(columns, cols)) columns = cols;
       if (!jsonEqual(categories, cats)) categories = cats;
+      if (!jsonEqual(assignees, names)) assignees = names ?? [];
       await loadTasks();
     } catch (e) {
       console.error('Error refreshing backlog data:', e);
@@ -126,9 +137,14 @@
   async function loadAll() {
     loading = true;
     try {
-      const [cols, cats] = await Promise.all([App.GetColumns(), App.GetCategories()]);
+      const [cols, cats, names] = await Promise.all([
+        App.GetColumns(),
+        App.GetCategories(),
+        App.GetAssignees(),
+      ]);
       if (!jsonEqual(columns, cols)) columns = cols;
       if (!jsonEqual(categories, cats)) categories = cats;
+      if (!jsonEqual(assignees, names)) assignees = names ?? [];
       await loadTasks();
     } catch (e) {
       console.error('Error loading data:', e);
@@ -148,6 +164,11 @@
       filter.date_to = filters.date_to;
       filter.search = filters.search;
       filter.category_ids = filters.category_ids;
+      if (filters.assignee === ASSIGNEE_UNASSIGNED) {
+        filter.unassigned = true;
+      } else {
+        filter.assignee = filters.assignee;
+      }
       filter.page = getCurrentPage('backlog');
       filter.page_size = getPageSize();
       filter.sort_by = getSortBy(BACKLOG_SORT_KEY);
@@ -370,7 +391,7 @@
 
   <!-- Filters -->
   <div class="mb-5">
-    <FilterBar {categories} onFilterChange={handleFilterChange} />
+    <FilterBar {categories} {assignees} onFilterChange={handleFilterChange} />
   </div>
 
   <!-- Task list -->
@@ -396,7 +417,7 @@
       {/snippet}
     </EmptyState>
   {:else if tasks.length === 0}
-    {#if filters.search || filters.category_ids.length > 0 || filters.date_from}
+    {#if filters.search || filters.category_ids.length > 0 || filters.date_from || filters.assignee}
       <EmptyState
         icon="search"
         title={t('backlog.emptyFiltered')}
@@ -486,6 +507,11 @@
   onSave={handleSaveTask}
   onClose={() => (showTaskModal = false)}
   onTimeChanged={() => void loadTasks()}
+  onTaskRefreshed={(fresh) => {
+    if (selectedTask && selectedTask.id === fresh.id) {
+      selectedTask = new models.BoardTask({ ...selectedTask, ...fresh });
+    }
+  }}
 />
 
 <!-- New task modal -->

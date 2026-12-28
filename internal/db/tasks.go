@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"task-todo/internal/apperr"
@@ -16,7 +17,7 @@ func taskNotFound(id int64) error {
 }
 
 // createTaskTx inserts a normalized task and its creation audit entry inside tx.
-func createTaskTx(tx *sql.Tx, task models.Task) (models.Task, error) {
+func createTaskTx(tx *sql.Tx, task models.Task, actor string) (models.Task, error) {
 	task.InBacklog = task.ColumnID == nil
 
 	if err := checkTaskReferences(tx, task.ColumnID, task.CategoryID); err != nil {
@@ -41,10 +42,10 @@ func createTaskTx(tx *sql.Tx, task models.Task) (models.Task, error) {
 
 	task.TotalSeconds = 0
 	result, err := tx.Exec(
-		`INSERT INTO tasks (title, description, column_id, category_id, start_date, end_date,
+		`INSERT INTO tasks (title, description, column_id, category_id, assignee, start_date, end_date,
 		                    total_seconds, position, in_backlog, archived)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		task.Title, task.Description, task.ColumnID, task.CategoryID,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		task.Title, task.Description, task.ColumnID, task.CategoryID, task.Assignee,
 		task.StartDate, task.EndDate, 0, task.Position,
 		task.InBacklog, task.Archived,
 	)
@@ -61,7 +62,7 @@ func createTaskTx(tx *sql.Tx, task models.Task) (models.Task, error) {
 	task.CreatedAt = time.Now().UTC().Format(time.RFC3339)
 	task.UpdatedAt = task.CreatedAt
 
-	if err := logChange(tx, id, "create", "", "", task.Title); err != nil {
+	if err := logChange(tx, actor, id, "create", "", "", task.Title); err != nil {
 		return models.Task{}, err
 	}
 	return task, nil
@@ -72,10 +73,10 @@ func (d *DB) GetTaskByID(id int64) (models.Task, error) {
 	var t models.Task
 	var columnID sql.NullInt64
 	err := d.conn.QueryRow(
-		`SELECT id, title, description, column_id, category_id, start_date, end_date,
+		`SELECT id, title, description, column_id, category_id, assignee, start_date, end_date,
 		        total_seconds, position, in_backlog, archived, created_at, updated_at
 		 FROM tasks WHERE id = ?`, id,
-	).Scan(&t.ID, &t.Title, &t.Description, &columnID, &t.CategoryID,
+	).Scan(&t.ID, &t.Title, &t.Description, &columnID, &t.CategoryID, &t.Assignee,
 		&t.StartDate, &t.EndDate, &t.TotalSeconds, &t.Position,
 		&t.InBacklog, &t.Archived, &t.CreatedAt, &t.UpdatedAt)
 	if err != nil {
@@ -100,7 +101,7 @@ func (d *DB) CreateTask(task models.Task) (models.Task, error) {
 	var created models.Task
 	err := d.withTx(func(tx *sql.Tx) error {
 		var err error
-		created, err = createTaskTx(tx, task)
+		created, err = createTaskTx(tx, task, d.actor)
 		return err
 	})
 	if err != nil {
@@ -197,7 +198,7 @@ func (d *DB) UpdateTask(id int64, task models.Task) error {
 		}
 
 		log := func(changeType, field, oldVal, newVal string) error {
-			return logChange(tx, id, changeType, field, oldVal, newVal)
+			return logChange(tx, d.actor, id, changeType, field, oldVal, newVal)
 		}
 		if old.Title != task.Title {
 			if err := log("update", "title", old.Title, task.Title); err != nil {
@@ -233,6 +234,290 @@ func (d *DB) UpdateTask(id int64, task models.Task) error {
 		}
 		return nil
 	})
+}
+
+// ClaimTask assigns the task to actor atomically. It succeeds only when the
+// task is unassigned (idempotent when the same actor already owns it) and fails
+// with CodeTaskClaimed otherwise, so two workers cannot claim the same task.
+func (d *DB) ClaimTask(id int64, actor string) (models.Task, error) {
+	actor, err := normalizeActor(actor)
+	if err != nil {
+		return models.Task{}, err
+	}
+	err = d.withTx(func(tx *sql.Tx) error {
+		result, err := tx.Exec(
+			"UPDATE tasks SET assignee=?, updated_at=datetime('now') WHERE id=? AND assignee=''",
+			actor, id,
+		)
+		if err != nil {
+			return fmt.Errorf("claim task %d: %w", id, err)
+		}
+		affected, err := result.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("claim task %d rows affected: %w", id, err)
+		}
+		if affected == 0 {
+			var current string
+			err := tx.QueryRow("SELECT assignee FROM tasks WHERE id=?", id).Scan(&current)
+			if errors.Is(err, sql.ErrNoRows) {
+				return taskNotFound(id)
+			}
+			if err != nil {
+				return fmt.Errorf("get task %d assignee: %w", id, err)
+			}
+			if current == actor {
+				return nil // idempotent: already owned by this actor
+			}
+			return apperr.New(apperr.CodeTaskClaimed, "task %d is already claimed by %q", id, current)
+		}
+		return logChange(tx, actor, id, "claim", "assignee", "", actor)
+	})
+	if err != nil {
+		return models.Task{}, err
+	}
+	return d.GetTaskByID(id)
+}
+
+// ReleaseTask clears the task's assignee when actor is the current holder
+// (idempotent when the task is already unassigned).
+func (d *DB) ReleaseTask(id int64, actor string) (models.Task, error) {
+	actor, err := normalizeActor(actor)
+	if err != nil {
+		return models.Task{}, err
+	}
+	err = d.withTx(func(tx *sql.Tx) error {
+		result, err := tx.Exec(
+			"UPDATE tasks SET assignee='', updated_at=datetime('now') WHERE id=? AND assignee=?",
+			id, actor,
+		)
+		if err != nil {
+			return fmt.Errorf("release task %d: %w", id, err)
+		}
+		affected, err := result.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("release task %d rows affected: %w", id, err)
+		}
+		if affected == 0 {
+			var current string
+			err := tx.QueryRow("SELECT assignee FROM tasks WHERE id=?", id).Scan(&current)
+			if errors.Is(err, sql.ErrNoRows) {
+				return taskNotFound(id)
+			}
+			if err != nil {
+				return fmt.Errorf("get task %d assignee: %w", id, err)
+			}
+			if current == "" {
+				return nil // idempotent: already unassigned
+			}
+			return apperr.New(apperr.CodeTaskClaimed, "task %d is claimed by %q, not %q", id, current, actor)
+		}
+		return logChange(tx, actor, id, "release", "assignee", actor, "")
+	})
+	if err != nil {
+		return models.Task{}, err
+	}
+	return d.GetTaskByID(id)
+}
+
+// ForceReleaseTask clears the assignee regardless of who holds it (admin
+// recovery for a dead worker). It is idempotent when already unassigned.
+func (d *DB) ForceReleaseTask(id int64, actor string) (models.Task, error) {
+	actor, err := normalizeActor(actor)
+	if err != nil {
+		return models.Task{}, err
+	}
+	err = d.withTx(func(tx *sql.Tx) error {
+		var current string
+		err := tx.QueryRow("SELECT assignee FROM tasks WHERE id=?", id).Scan(&current)
+		if errors.Is(err, sql.ErrNoRows) {
+			return taskNotFound(id)
+		}
+		if err != nil {
+			return fmt.Errorf("get task %d assignee: %w", id, err)
+		}
+		if current == "" {
+			return nil
+		}
+		if _, err := tx.Exec(
+			"UPDATE tasks SET assignee='', updated_at=datetime('now') WHERE id=?", id,
+		); err != nil {
+			return fmt.Errorf("force release task %d: %w", id, err)
+		}
+		return logChange(tx, actor, id, "release", "assignee", current, "")
+	})
+	if err != nil {
+		return models.Task{}, err
+	}
+	return d.GetTaskByID(id)
+}
+
+// AssignTask sets the task's assignee administratively (free-form name). It
+// overrides the current holder and is idempotent when the name is unchanged.
+func (d *DB) AssignTask(id int64, actor, assignee string) (models.Task, error) {
+	actor, err := normalizeActor(actor)
+	if err != nil {
+		return models.Task{}, err
+	}
+	assignee = normalizeAssignee(assignee)
+	if assignee == "" {
+		return models.Task{}, apperr.New(apperr.CodeAssigneeRequired, "assignee name is required")
+	}
+	err = d.withTx(func(tx *sql.Tx) error {
+		var current string
+		err := tx.QueryRow("SELECT assignee FROM tasks WHERE id=?", id).Scan(&current)
+		if errors.Is(err, sql.ErrNoRows) {
+			return taskNotFound(id)
+		}
+		if err != nil {
+			return fmt.Errorf("get task %d assignee: %w", id, err)
+		}
+		if current == assignee {
+			return nil
+		}
+		if _, err := tx.Exec(
+			"UPDATE tasks SET assignee=?, updated_at=datetime('now') WHERE id=?",
+			assignee, id,
+		); err != nil {
+			return fmt.Errorf("assign task %d: %w", id, err)
+		}
+		return logChange(tx, actor, id, "assign", "assignee", current, assignee)
+	})
+	if err != nil {
+		return models.Task{}, err
+	}
+	return d.GetTaskByID(id)
+}
+
+// UnassignTask clears the task's assignee administratively. Idempotent when
+// already unassigned.
+func (d *DB) UnassignTask(id int64, actor string) (models.Task, error) {
+	actor, err := normalizeActor(actor)
+	if err != nil {
+		return models.Task{}, err
+	}
+	err = d.withTx(func(tx *sql.Tx) error {
+		var current string
+		err := tx.QueryRow("SELECT assignee FROM tasks WHERE id=?", id).Scan(&current)
+		if errors.Is(err, sql.ErrNoRows) {
+			return taskNotFound(id)
+		}
+		if err != nil {
+			return fmt.Errorf("get task %d assignee: %w", id, err)
+		}
+		if current == "" {
+			return nil
+		}
+		if _, err := tx.Exec(
+			"UPDATE tasks SET assignee='', updated_at=datetime('now') WHERE id=?", id,
+		); err != nil {
+			return fmt.Errorf("unassign task %d: %w", id, err)
+		}
+		return logChange(tx, actor, id, "unassign", "assignee", current, "")
+	})
+	if err != nil {
+		return models.Task{}, err
+	}
+	return d.GetTaskByID(id)
+}
+
+// nextFreeFilter builds the WHERE/ORDER clause shared by the next-free-task
+// queries: active tasks in board columns (never backlog nor archived) that are
+// unassigned, optionally restricted to a set of columns, ordered by column
+// position and then task position.
+func nextFreeFilter(columnIDs []int64) (string, []any) {
+	where := "t.archived = 0 AND t.column_id IS NOT NULL AND t.assignee = ''"
+	args := make([]any, 0, len(columnIDs))
+	if len(columnIDs) > 0 {
+		placeholders := make([]string, len(columnIDs))
+		for i, id := range columnIDs {
+			placeholders[i] = "?"
+			args = append(args, id)
+		}
+		where += fmt.Sprintf(" AND t.column_id IN (%s)", strings.Join(placeholders, ","))
+	}
+	return where, args
+}
+
+// PeekNextTask returns the first free task (read-only preview for --dry-run).
+func (d *DB) PeekNextTask(columnIDs []int64) (models.Task, bool, error) {
+	where, args := nextFreeFilter(columnIDs)
+	query := `SELECT t.id FROM tasks t JOIN columns c ON c.id = t.column_id
+		WHERE ` + where + ` ORDER BY c.position ASC, t.position ASC, t.id ASC LIMIT 1`
+	var id int64
+	err := d.conn.QueryRow(query, args...).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return models.Task{}, false, nil
+	}
+	if err != nil {
+		return models.Task{}, false, fmt.Errorf("peek next task: %w", err)
+	}
+	task, err := d.GetTaskByID(id)
+	if err != nil {
+		return models.Task{}, false, err
+	}
+	return task, true, nil
+}
+
+// ClaimNextTask atomically claims the first free task (optionally restricted to
+// columnIDs) for actor. The candidate selection and the conditional UPDATE run
+// as a single statement, so two workers can never claim the same task.
+func (d *DB) ClaimNextTask(actor string, columnIDs []int64) (models.Task, bool, error) {
+	actor, err := normalizeActor(actor)
+	if err != nil {
+		return models.Task{}, false, err
+	}
+	where, whereArgs := nextFreeFilter(columnIDs)
+	query := `UPDATE tasks SET assignee=?, updated_at=datetime('now')
+		WHERE id = (
+			SELECT t.id FROM tasks t JOIN columns c ON c.id = t.column_id
+			WHERE ` + where + `
+			ORDER BY c.position ASC, t.position ASC, t.id ASC LIMIT 1
+		) AND assignee=''
+		RETURNING id`
+	args := append([]any{actor}, whereArgs...)
+	var claimedID int64
+	err = d.withTx(func(tx *sql.Tx) error {
+		err := tx.QueryRow(query, args...).Scan(&claimedID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil // no free task available
+		}
+		if err != nil {
+			return fmt.Errorf("claim next task: %w", err)
+		}
+		return logChange(tx, actor, claimedID, "claim", "assignee", "", actor)
+	})
+	if err != nil {
+		return models.Task{}, false, err
+	}
+	if claimedID == 0 {
+		return models.Task{}, false, nil
+	}
+	task, err := d.GetTaskByID(claimedID)
+	if err != nil {
+		return models.Task{}, false, err
+	}
+	return task, true, nil
+}
+
+// ListAssignees returns the distinct non-empty assignee names currently used,
+// sorted alphabetically (used by the UI filter; there is no assignees table).
+func (d *DB) ListAssignees() ([]string, error) {
+	rows, err := d.conn.Query(
+		"SELECT DISTINCT assignee FROM tasks WHERE assignee <> '' ORDER BY assignee ASC",
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list assignees: %w", err)
+	}
+	defer rows.Close()
+	names := make([]string, 0)
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("scan assignee: %w", err)
+		}
+		names = append(names, name)
+	}
+	return names, rows.Err()
 }
 
 // DeleteTask removes a task by ID and renumbers the remaining active tasks of
@@ -302,7 +587,7 @@ func (d *DB) ArchiveTask(id int64) error {
 				return err
 			}
 		}
-		return logChange(tx, id, "archive", "", "", "")
+		return logChange(tx, d.actor, id, "archive", "", "", "")
 	})
 }
 
@@ -345,7 +630,7 @@ func (d *DB) UnarchiveTask(id int64) error {
 				return fmt.Errorf("unarchive task %d: %w", id, err)
 			}
 		}
-		return logChange(tx, id, "unarchive", "", "", "")
+		return logChange(tx, d.actor, id, "unarchive", "", "", "")
 	})
 }
 
@@ -376,7 +661,7 @@ func (d *DB) DuplicateTask(id int64) (models.Task, error) {
 	var dup models.Task
 	err = d.withTx(func(tx *sql.Tx) error {
 		var err error
-		dup, err = createTaskTx(tx, original)
+		dup, err = createTaskTx(tx, original, d.actor)
 		if err != nil {
 			return fmt.Errorf("duplicate task: %w", err)
 		}
@@ -399,7 +684,7 @@ func (d *DB) DuplicateTask(id int64) (models.Task, error) {
 			return fmt.Errorf("update duplicated total: %w", err)
 		}
 		dup.TotalSeconds = copiedTotal
-		return logChange(tx, dup.ID, "duplicate", "", "", fmt.Sprintf("from task %d", id))
+		return logChange(tx, d.actor, dup.ID, "duplicate", "", "", fmt.Sprintf("from task %d", id))
 	})
 	if err != nil {
 		return models.Task{}, err
@@ -483,11 +768,11 @@ func (d *DB) MoveTask(id int64, targetColumnID *int64, position int) error {
 		}
 
 		if columnChanged {
-			if err := logChange(tx, id, "move", "column_id", oldColName, newColName); err != nil {
+			if err := logChange(tx, d.actor, id, "move", "column_id", oldColName, newColName); err != nil {
 				return err
 			}
 		} else {
-			if err := logChange(tx, id, "reorder", "position", strconv.Itoa(oldPosition), strconv.Itoa(newPosition)); err != nil {
+			if err := logChange(tx, d.actor, id, "reorder", "position", strconv.Itoa(oldPosition), strconv.Itoa(newPosition)); err != nil {
 				return err
 			}
 		}

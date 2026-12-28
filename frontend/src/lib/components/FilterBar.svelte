@@ -8,6 +8,8 @@
     setDatePreset,
     setCategoryIds,
     toggleCategoryId,
+    setAssignee,
+    ASSIGNEE_UNASSIGNED,
   } from '../stores/filters.svelte.ts';
   import Icon from '../ui/Icon.svelte';
   import DatePicker from '../ui/DatePicker.svelte';
@@ -16,9 +18,11 @@
 
   let {
     categories = [],
+    assignees = [],
     onFilterChange = () => {},
   }: {
     categories?: { id: number; name: string; color: string; icon: string }[];
+    assignees?: string[];
     onFilterChange?: () => void;
   } = $props();
 
@@ -53,6 +57,11 @@
     onFilterChange();
   }
 
+  function handleAssigneeChange(e: Event) {
+    setAssignee((e.target as HTMLSelectElement).value);
+    onFilterChange();
+  }
+
   function handleClearSearch() {
     setSearch('');
     onFilterChange();
@@ -62,6 +71,7 @@
     setSearch('');
     setDatePreset('');
     setCategoryIds([]);
+    setAssignee('');
     showDatePicker = false;
     onFilterChange();
   }
@@ -195,8 +205,22 @@
     {/if}
   </div>
 
+  <!-- Assignee filter (free-form names derived from tasks; no assignees table) -->
+  <select
+    aria-label={t('filters.assignee')}
+    value={filters.assignee}
+    onchange={handleAssigneeChange}
+    class="select w-auto"
+  >
+    <option value="">{t('filters.allAssignees')}</option>
+    <option value={ASSIGNEE_UNASSIGNED}>{t('filters.unassigned')}</option>
+    {#each assignees as name (name)}
+      <option value={name}>{name}</option>
+    {/each}
+  </select>
+
   <!-- Active filters indicator -->
-  {#if filters.search || filters.category_ids.length > 0 || filters.date_from || filters.date_to}
+  {#if filters.search || filters.category_ids.length > 0 || filters.date_from || filters.date_to || filters.assignee}
     <button
       type="button"
       class="btn btn-ghost btn-sm"

@@ -14,11 +14,11 @@ type sqlExecer interface {
 	Exec(query string, args ...any) (sql.Result, error)
 }
 
-func logChange(exec sqlExecer, taskID int64, changeType, field, oldVal, newVal string) error {
+func logChange(exec sqlExecer, actor string, taskID int64, changeType, field, oldVal, newVal string) error {
 	_, err := exec.Exec(
-		`INSERT INTO task_changes (task_id, change_type, field, old_value, new_value, changed_at)
-		 VALUES (?, ?, ?, ?, ?, ?)`,
-		taskID, changeType, field, oldVal, newVal, time.Now().UTC().Format(time.RFC3339Nano),
+		`INSERT INTO task_changes (task_id, change_type, field, old_value, new_value, actor, changed_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		taskID, changeType, field, oldVal, newVal, actor, time.Now().UTC().Format(time.RFC3339Nano),
 	)
 	if err != nil {
 		return fmt.Errorf("log change: %w", err)
@@ -39,7 +39,7 @@ func (d *DB) GetTaskChanges(taskID int64, limit, offset int) ([]models.TaskChang
 	}
 
 	rows, err := d.conn.Query(
-		`SELECT id, task_id, change_type, field, old_value, new_value, changed_at
+		`SELECT id, task_id, change_type, field, old_value, new_value, actor, changed_at
 		 FROM task_changes WHERE task_id = ?
 		 ORDER BY changed_at DESC, id DESC
 		 LIMIT ? OFFSET ?`,
@@ -54,7 +54,7 @@ func (d *DB) GetTaskChanges(taskID int64, limit, offset int) ([]models.TaskChang
 	for rows.Next() {
 		var tc models.TaskChange
 		if err := rows.Scan(&tc.ID, &tc.TaskID, &tc.ChangeType,
-			&tc.Field, &tc.OldValue, &tc.NewValue, &tc.ChangedAt); err != nil {
+			&tc.Field, &tc.OldValue, &tc.NewValue, &tc.Actor, &tc.ChangedAt); err != nil {
 			return nil, fmt.Errorf("scan change: %w", err)
 		}
 		changes = append(changes, tc)

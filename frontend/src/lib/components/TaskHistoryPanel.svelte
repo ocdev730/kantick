@@ -23,6 +23,8 @@
         return t('task.column');
       case 'category_id':
         return t('task.category');
+      case 'assignee':
+        return t('task.assignee');
       case 'start_date':
         return t('task.startDate');
       case 'end_date':
@@ -93,6 +95,14 @@
         return t('task.change.timeUpdate');
       case 'time_delete':
         return t('task.change.timeDelete');
+      case 'claim':
+        return t('task.change.claim');
+      case 'release':
+        return t('task.change.release');
+      case 'assign':
+        return t('task.change.assign');
+      case 'unassign':
+        return t('task.change.unassign');
       default:
         return type;
     }
@@ -122,6 +132,9 @@
               {formatDateTime(entry.changed_at ?? '')}
             </span>
             <Badge variant="neutral">{changeTypeLabel(entry.change_type)}</Badge>
+            {#if entry.actor}
+              <span class="text-xs" style="color: var(--text-secondary)">{entry.actor}</span>
+            {/if}
           </div>
           {#if entry.field}
             {#if entry.field === 'description'}

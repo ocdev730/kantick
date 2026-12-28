@@ -8,6 +8,7 @@
     getSortBy,
     toggleColumnHidden,
     isColumnHidden,
+    ASSIGNEE_UNASSIGNED,
   } from '../lib/stores/filters.svelte.ts';
   import { getPageSize, setCurrentPage } from '../lib/stores/pagination.svelte.ts';
   import { getSettings, getSettingValue } from '../lib/stores/settings.svelte.ts';
@@ -30,6 +31,7 @@
   // State
   let columns = $state<models.Column[]>([]);
   let categories = $state<models.Category[]>([]);
+  let assignees = $state<string[]>([]);
   let tasksByColumn = $state<Record<number, models.BoardTask[]>>({});
   let totalsByColumn = $state<Record<number, number>>({});
   let columnPages = $state<Record<number, number>>({});
@@ -99,9 +101,14 @@
 
   async function refreshInPlace() {
     try {
-      const [cols, cats] = await Promise.all([App.GetColumns(), App.GetCategories()]);
+      const [cols, cats, names] = await Promise.all([
+        App.GetColumns(),
+        App.GetCategories(),
+        App.GetAssignees(),
+      ]);
       if (!jsonEqual(columns, cols)) columns = cols;
       if (!jsonEqual(categories, cats)) categories = cats;
+      if (!jsonEqual(assignees, names)) assignees = names ?? [];
       await loadBoardTasks();
     } catch (e) {
       console.error('Error refreshing board data:', e);
@@ -123,9 +130,14 @@
   async function loadAll() {
     loading = true;
     try {
-      const [cols, cats] = await Promise.all([App.GetColumns(), App.GetCategories()]);
+      const [cols, cats, names] = await Promise.all([
+        App.GetColumns(),
+        App.GetCategories(),
+        App.GetAssignees(),
+      ]);
       if (!jsonEqual(columns, cols)) columns = cols;
       if (!jsonEqual(categories, cats)) categories = cats;
+      if (!jsonEqual(assignees, names)) assignees = names ?? [];
       await loadBoardTasks();
     } catch (e) {
       console.error('Error loading board data:', e);
@@ -141,6 +153,11 @@
     filter.date_to = filters.date_to;
     filter.search = filters.search;
     filter.category_ids = filters.category_ids;
+    if (filters.assignee === ASSIGNEE_UNASSIGNED) {
+      filter.unassigned = true;
+    } else {
+      filter.assignee = filters.assignee;
+    }
     filter.columns = [columnId];
     filter.sort_by = getSortBy(columnId);
     filter.page = page;
@@ -513,7 +530,7 @@
 
   <!-- Filters -->
   <div class="mb-4 flex-shrink-0">
-    <FilterBar {categories} onFilterChange={handleFilterChange} />
+    <FilterBar {categories} {assignees} onFilterChange={handleFilterChange} />
   </div>
 
   <!-- Board -->
@@ -644,6 +661,11 @@
   onSave={handleSaveTask}
   onClose={() => (showTaskModal = false)}
   onTimeChanged={() => void loadBoardTasks()}
+  onTaskRefreshed={(fresh) => {
+    if (selectedTask && selectedTask.id === fresh.id) {
+      selectedTask = new models.BoardTask({ ...selectedTask, ...fresh });
+    }
+  }}
 />
 
 <!-- Delete confirmation -->

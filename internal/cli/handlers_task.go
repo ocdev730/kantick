@@ -15,6 +15,11 @@ func init() {
 	register("task add", handleTaskAdd)
 	register("task edit", handleTaskEdit)
 	register("task move", handleTaskMove)
+	register("task next", handleTaskNext)
+	register("task claim", handleTaskClaim)
+	register("task release", handleTaskRelease)
+	register("task assign", handleTaskAssign)
+	register("task unassign", handleTaskUnassign)
 	register("task archive", handleTaskArchive)
 	register("task unarchive", handleTaskUnarchive)
 	register("task duplicate", handleTaskDuplicate)
@@ -93,6 +98,22 @@ func handleTaskList(e *env, p *parsed) (any, error) {
 	}
 	if filter.SortBy == "" {
 		filter.SortBy = "position"
+	}
+	if flagEnabled(p, "unassigned") && p.has("assignee") {
+		return nil, newErr("CONFLICTING_FLAGS", 1, "--unassigned and --assignee cannot be used together")
+	}
+	if flagEnabled(p, "unassigned") {
+		filter.Unassigned = true
+	} else if p.has("assignee") {
+		ref := strings.TrimSpace(p.str("assignee"))
+		switch strings.ToLower(ref) {
+		case "":
+			return nil, usageErr("--assignee requires a name or 'none'")
+		case "none", "unassigned":
+			filter.Unassigned = true
+		default:
+			filter.Assignee = ref
+		}
 	}
 	for _, ref := range p.strs("column") {
 		col, rerr := e.resolveColumn(svc, cols, ref)
@@ -267,8 +288,12 @@ func handleTaskShow(e *env, p *parsed) (any, error) {
 		return nil, derr
 	}
 	if !e.jsonOut {
-		fmt.Fprintf(e.out, "ID: %d\nTitle: %s\nColumn: %s\nCategory: %s\nDates: %s → %s\nTime: %s\nPosition: %d\nBacklog: %v · Archived: %v\n",
-			task.ID, task.Title, detail.ColumnName, detail.CategoryName, task.StartDate, task.EndDate,
+		assignee := task.Assignee
+		if assignee == "" {
+			assignee = "-"
+		}
+		fmt.Fprintf(e.out, "ID: %d\nTitle: %s\nColumn: %s\nCategory: %s\nAssignee: %s\nDates: %s → %s\nTime: %s\nPosition: %d\nBacklog: %v · Archived: %v\n",
+			task.ID, task.Title, detail.ColumnName, detail.CategoryName, assignee, task.StartDate, task.EndDate,
 			formatDuration(task.TotalSeconds), task.Position, task.InBacklog, task.Archived)
 		desc := richtext.HTMLToText(task.Description)
 		if desc != "" {
@@ -669,6 +694,224 @@ func handleTaskMove(e *env, p *parsed) (any, error) {
 	return map[string]any{"task": detail, "moved_to": mt}, nil
 }
 
+// requireActorFlag returns the explicit --actor value for claim/release.
+func requireActorFlag(p *parsed) (string, *cliError) {
+	actor := strings.TrimSpace(p.str("actor"))
+	if actor == "" {
+		return "", newErr("ACTOR_REQUIRED", 1, "--actor is required for claim/release").
+			withHint("pass --actor NAME (e.g. --actor \"codex-1\")")
+	}
+	return actor, nil
+}
+
+func handleTaskNext(e *env, p *parsed) (any, error) {
+	if len(p.pos) > 0 {
+		return nil, usageErr("kantick task next does not accept positional arguments")
+	}
+	actor, aerr := requireActorFlag(p)
+	if aerr != nil {
+		return nil, aerr
+	}
+	svc, err := e.openService()
+	if err != nil {
+		return nil, err
+	}
+	var columnIDs []int64
+	if refs := p.strs("column"); len(refs) > 0 {
+		cols, cerr := e.listColumns(svc)
+		if cerr != nil {
+			return nil, cerr
+		}
+		for _, ref := range refs {
+			col, rerr := e.resolveColumn(svc, cols, ref)
+			if rerr != nil {
+				return nil, rerr
+			}
+			columnIDs = append(columnIDs, col.ID)
+		}
+	}
+	if e.dryRun {
+		task, found, perr := svc.PeekNextTask(columnIDs)
+		if perr != nil {
+			return nil, mapServiceErr(perr)
+		}
+		if !found {
+			if !e.jsonOut {
+				fmt.Fprintln(e.out, "DRY-RUN: no free task")
+			}
+			return map[string]any{"dry_run": true, "actor": actor, "task": nil}, nil
+		}
+		detail, derr := e.taskDetailFor(svc, task)
+		if derr != nil {
+			return nil, derr
+		}
+		if !e.jsonOut {
+			fmt.Fprintf(e.out, "DRY-RUN: would claim #%d %s as %s\n", task.ID, task.Title, actor)
+		}
+		return map[string]any{"dry_run": true, "actor": actor, "task": detail}, nil
+	}
+	task, found, nerr := svc.ClaimNextTask(actor, columnIDs)
+	if nerr != nil {
+		return nil, mapServiceErr(nerr)
+	}
+	if !found {
+		if !e.jsonOut {
+			fmt.Fprintln(e.out, "No free tasks")
+		}
+		return map[string]any{"task": nil}, nil
+	}
+	detail, derr := e.taskDetailFor(svc, task)
+	if derr != nil {
+		return nil, derr
+	}
+	if !e.jsonOut {
+		fmt.Fprintf(e.out, "#%d %s claimed by %s\n", task.ID, task.Title, task.Assignee)
+	}
+	return map[string]any{"task": detail}, nil
+}
+
+func handleTaskAssign(e *env, p *parsed) (any, error) {
+	if len(p.pos) != 2 {
+		return nil, usageErr("usage: kantick task assign ID NAME")
+	}
+	id, err := parseTaskID(p.pos[0])
+	if err != nil {
+		return nil, err
+	}
+	name := strings.TrimSpace(p.pos[1])
+	if name == "" {
+		return nil, newErr("ASSIGNEE_REQUIRED", 1, "assignee name is required")
+	}
+	svc, err := e.openService()
+	if err != nil {
+		return nil, err
+	}
+	if e.dryRun {
+		if _, gerr := svc.GetTask(id); gerr != nil {
+			return nil, mapServiceErr(gerr)
+		}
+		if !e.jsonOut {
+			fmt.Fprintf(e.out, "DRY-RUN: would assign #%d to %s\n", id, strings.ToUpper(name))
+		}
+		return map[string]any{"dry_run": true, "action": "task.assign", "task_id": id, "assignee": strings.ToUpper(name)}, nil
+	}
+	task, aerr := svc.AssignTask(id, e.actor, name)
+	if aerr != nil {
+		return nil, mapServiceErr(aerr)
+	}
+	detail, derr := e.taskDetailFor(svc, task)
+	if derr != nil {
+		return nil, derr
+	}
+	if !e.jsonOut {
+		fmt.Fprintf(e.out, "#%d assigned to %s\n", task.ID, task.Assignee)
+	}
+	return map[string]any{"task": detail}, nil
+}
+
+func handleTaskUnassign(e *env, p *parsed) (any, error) {
+	if len(p.pos) != 1 {
+		return nil, usageErr("usage: kantick task unassign ID")
+	}
+	id, err := parseTaskID(p.pos[0])
+	if err != nil {
+		return nil, err
+	}
+	svc, err := e.openService()
+	if err != nil {
+		return nil, err
+	}
+	if e.dryRun {
+		if _, gerr := svc.GetTask(id); gerr != nil {
+			return nil, mapServiceErr(gerr)
+		}
+		if !e.jsonOut {
+			fmt.Fprintf(e.out, "DRY-RUN: would unassign #%d\n", id)
+		}
+		return map[string]any{"dry_run": true, "action": "task.unassign", "task_id": id}, nil
+	}
+	task, uerr := svc.UnassignTask(id, e.actor)
+	if uerr != nil {
+		return nil, mapServiceErr(uerr)
+	}
+	detail, derr := e.taskDetailFor(svc, task)
+	if derr != nil {
+		return nil, derr
+	}
+	if !e.jsonOut {
+		fmt.Fprintf(e.out, "#%d unassigned\n", task.ID)
+	}
+	return map[string]any{"task": detail}, nil
+}
+
+func handleTaskClaim(e *env, p *parsed) (any, error) {
+	if len(p.pos) != 1 {
+		return nil, usageErr("usage: kantick task claim ID --actor NAME")
+	}
+	actor, aerr := requireActorFlag(p)
+	if aerr != nil {
+		return nil, aerr
+	}
+	return taskOwnershipChange(e, p, actor, "claim")
+}
+
+func handleTaskRelease(e *env, p *parsed) (any, error) {
+	if len(p.pos) != 1 {
+		return nil, usageErr("usage: kantick task release ID --actor NAME")
+	}
+	actor, aerr := requireActorFlag(p)
+	if aerr != nil {
+		return nil, aerr
+	}
+	return taskOwnershipChange(e, p, actor, "release")
+}
+
+func taskOwnershipChange(e *env, p *parsed, actor, action string) (any, error) {
+	id, err := parseTaskID(p.pos[0])
+	if err != nil {
+		return nil, err
+	}
+	svc, err := e.openService()
+	if err != nil {
+		return nil, err
+	}
+	if e.dryRun {
+		if _, gerr := svc.GetTask(id); gerr != nil {
+			return nil, mapServiceErr(gerr)
+		}
+		if !e.jsonOut {
+			fmt.Fprintf(e.out, "DRY-RUN: would %s #%d as %s\n", action, id, actor)
+		}
+		return map[string]any{"dry_run": true, "action": "task." + action, "task_id": id, "actor": actor}, nil
+	}
+	var (
+		task models.Task
+		err2 error
+	)
+	if action == "claim" {
+		task, err2 = svc.ClaimTask(id, actor)
+	} else if flagEnabled(p, "force") {
+		task, err2 = svc.ForceReleaseTask(id, actor)
+	} else {
+		task, err2 = svc.ReleaseTask(id, actor)
+	}
+	if err2 != nil {
+		return nil, mapServiceErr(err2)
+	}
+	detail, derr := e.taskDetailFor(svc, task)
+	if derr != nil {
+		return nil, derr
+	}
+	if !e.jsonOut {
+		if action == "claim" {
+			fmt.Fprintf(e.out, "#%d claimed by %s\n", task.ID, task.Assignee)
+		} else {
+			fmt.Fprintf(e.out, "#%d released by %s\n", task.ID, actor)
+		}
+	}
+	return map[string]any{"task": detail}, nil
+}
+
 // tryColumns loads column choices best-effort for hints (does not fail when the
 // database is unavailable).
 func (e *env) tryColumns() ([]choice, error) {
@@ -851,9 +1094,9 @@ func handleTaskLog(e *env, p *parsed) (any, error) {
 			fmt.Fprintln(e.out, "(no changes recorded)")
 		} else {
 			tw := tabwriter.NewWriter(e.out, 0, 4, 2, ' ', 0)
-			fmt.Fprintln(tw, "DATE\tTYPE\tFIELD\tBEFORE\tAFTER")
+			fmt.Fprintln(tw, "DATE\tTYPE\tFIELD\tBEFORE\tAFTER\tACTOR")
 			for _, c := range changes {
-				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", c.ChangedAt, c.ChangeType, c.Field, c.OldValue, c.NewValue)
+				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", c.ChangedAt, c.ChangeType, c.Field, c.OldValue, c.NewValue, c.Actor)
 			}
 			_ = tw.Flush()
 		}

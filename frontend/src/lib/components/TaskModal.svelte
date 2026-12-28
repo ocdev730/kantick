@@ -3,9 +3,10 @@
   import { todayISO } from '../utils/dates';
   import { countWords, htmlPlainText } from '../utils/richText';
   import * as models from '../../../bindings/task-todo/internal/models';
-  import { fetchTaskChanges, fetchTaskTimeEntries } from '../services/tasks';
+  import { fetchTask, fetchTaskChanges, fetchTaskTimeEntries } from '../services/tasks';
   import { toastError } from '../stores/toasts.svelte.ts';
   import { getTimerRevision } from '../stores/timer.svelte.ts';
+  import { getRefreshRevision } from '../stores/refresh.svelte.ts';
   import { errorMessage } from '../utils/errors';
   import Modal from '../ui/Modal.svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
@@ -29,6 +30,7 @@
     onSave,
     onClose,
     onTimeChanged,
+    onTaskRefreshed,
   }: {
     open?: boolean;
     task?: models.BoardTask | null;
@@ -41,6 +43,7 @@
     onSave?: (data: models.Task) => Promise<void>;
     onClose?: () => void;
     onTimeChanged?: () => void;
+    onTaskRefreshed?: (task: models.Task) => void;
   } = $props();
 
   let activeTab = $state<'edit' | 'history' | 'time'>('edit');
@@ -60,6 +63,12 @@
   let formStartDate = $state('');
   let formEndDate = $state('');
   let formTotalSeconds = $state(0);
+  // Fresh copy fetched from SQLite after an external refresh while the modal is
+  // open; merged over the parent-provided task without closing the modal.
+  let refreshedTask = $state<models.Task | null>(null);
+  const currentTask = $derived<models.BoardTask | null>(
+    task ? ({ ...task, ...(refreshedTask ?? {}) } as models.BoardTask) : null,
+  );
   let initialSnapshot = $state('');
   let hasReadOnlyOrigin = $state(false);
   let showDiscardConfirm = $state(false);
@@ -81,15 +90,19 @@
     ]);
   }
 
+  function applyTaskFields(src: models.Task) {
+    formTitle = src.title;
+    formDescription = src.description || '';
+    formColumnId = src.column_id ?? undefined;
+    formCategoryId = src.category_id;
+    formStartDate = src.start_date?.slice(0, 10) || '';
+    formEndDate = src.end_date?.slice(0, 10) || '';
+    formTotalSeconds = src.total_seconds;
+  }
+
   function loadTaskFields() {
-    if (task) {
-      formTitle = task.title;
-      formDescription = task.description || '';
-      formColumnId = task.column_id ?? undefined;
-      formCategoryId = task.category_id;
-      formStartDate = task.start_date?.slice(0, 10) || '';
-      formEndDate = task.end_date?.slice(0, 10) || '';
-      formTotalSeconds = task.total_seconds;
+    if (currentTask) {
+      applyTaskFields(currentTask);
     } else {
       const today = todayISO();
       formTitle = '';
@@ -127,10 +140,39 @@
       loadingHistory = false;
       timeEntries = [];
       loadingTime = false;
+      refreshedTask = null;
       initialSnapshot = formSnapshot();
     });
     if (task) void loadTimeEntries();
   });
+
+  // External refresh (e.g. CLI writes): reload the open task and the active
+  // tab's data in place. Unsaved edits are never clobbered: form fields are
+  // only re-applied when the form is not dirty.
+  let seenRefreshRevision = getRefreshRevision();
+  $effect(() => {
+    const revision = getRefreshRevision();
+    if (revision === seenRefreshRevision) return;
+    seenRefreshRevision = revision;
+    if (!open || !task) return;
+    void refreshOpenTask();
+  });
+
+  async function refreshOpenTask(): Promise<void> {
+    if (!task) return;
+    const id = task.id;
+    const fresh = await fetchTask(id);
+    if (!fresh) return;
+    if (!open || (task?.id ?? null) !== id) return;
+    refreshedTask = fresh;
+    onTaskRefreshed?.(fresh);
+    if (!dirty) {
+      applyTaskFields(fresh);
+      initialSnapshot = formSnapshot();
+    }
+    if (activeTab === 'history') void loadHistory();
+    if (activeTab === 'time') void loadTimeEntries();
+  }
 
   // A timer session confirmed from the global dialog bumps the revision;
   // reload the entries and notify the parent view.
@@ -146,7 +188,7 @@
   const workedDays = $derived(new Set(timeEntries.map((entry) => entry.work_date)).size);
   const dailyAvg = $derived(() => {
     if (formTotalSeconds === 0) return 0;
-    if (workedDays === 0) return task?.daily_avg ?? 0;
+    if (workedDays === 0) return currentTask?.daily_avg ?? 0;
     return formTotalSeconds / 3600 / workedDays;
   });
 
@@ -163,19 +205,19 @@
 
   function handleTabChange(tab: 'edit' | 'history' | 'time') {
     activeTab = tab;
-    if (tab === 'history' && task) {
+    if (tab === 'history' && currentTask) {
       void loadHistory();
     }
-    if (tab === 'time' && task) {
+    if (tab === 'time' && currentTask) {
       void loadTimeEntries();
     }
   }
 
   async function loadHistory() {
-    if (!task) return;
+    if (!currentTask) return;
     loadingHistory = true;
     try {
-      history = await fetchTaskChanges(task.id, 50, 0);
+      history = await fetchTaskChanges(currentTask.id, 50, 0);
     } catch (e) {
       console.error('Error loading history:', e);
       history = [];
@@ -185,10 +227,10 @@
   }
 
   async function loadTimeEntries(): Promise<void> {
-    if (!task) return;
+    if (!currentTask) return;
     loadingTime = true;
     try {
-      timeEntries = await fetchTaskTimeEntries(task.id);
+      timeEntries = await fetchTaskTimeEntries(currentTask.id);
       formTotalSeconds = timeEntries.reduce((sum, entry) => sum + entry.seconds, 0);
     } catch (e) {
       console.error('Error loading time entries:', e);
@@ -248,8 +290,8 @@
     data.start_date = formStartDate;
     data.end_date = formEndDate;
     data.in_backlog = !formColumnId;
-    data.archived = task?.archived ?? false;
-    data.position = task?.position ?? 0;
+    data.archived = currentTask?.archived ?? false;
+    data.position = currentTask?.position ?? 0;
     return data;
   }
 
@@ -308,7 +350,7 @@
 
 {#snippet modalContent()}
   <TaskModalHeader
-    {task}
+    task={currentTask}
     taskTitle={formTitle}
     {readOnly}
     {documentMode}
@@ -341,6 +383,7 @@
         {categories}
         totalSeconds={formTotalSeconds}
         {durationFormat}
+        assignee={currentTask?.assignee ?? ''}
         {showWarning}
         dailyAverage={dailyAvg()}
         {hoursPerDay}
@@ -350,7 +393,7 @@
       <TaskHistoryPanel {history} {loadingHistory} {documentMode} />
     {:else if activeTab === 'time'}
       <TaskTimePanel
-        taskId={task?.id ?? null}
+        taskId={currentTask?.id ?? null}
         {timeEntries}
         {loadingTime}
         {documentMode}

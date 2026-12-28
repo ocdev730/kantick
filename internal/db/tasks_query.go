@@ -132,6 +132,14 @@ func (d *DB) queryTasks(filter models.TaskFilter, scope taskScope) ([]models.Boa
 		}
 		where = append(where, fmt.Sprintf("t.column_id IN (%s)", strings.Join(placeholders, ",")))
 	}
+	if filter.Unassigned {
+		where = append(where, "t.assignee = ''")
+	} else if filter.Assignee != "" {
+		// Assignees are stored UPPERCASE; normalize the filter so the lookup
+		// is case-insensitive (and the index on assignee still applies).
+		where = append(where, "t.assignee = ?")
+		args = append(args, strings.ToUpper(strings.TrimSpace(filter.Assignee)))
+	}
 
 	whereSQL := ""
 	if len(where) > 0 {
@@ -170,13 +178,15 @@ func (d *DB) queryTasks(filter models.TaskFilter, scope taskScope) ([]models.Boa
 	offset := (page - 1) * pageSize
 
 	query := fmt.Sprintf(`
-		SELECT t.id, t.title, t.description, t.column_id, t.category_id,
+		SELECT t.id, t.title, t.description, t.column_id, t.category_id, t.assignee,
 		       t.start_date, t.end_date, t.total_seconds, t.position,
 		       t.in_backlog, t.archived, t.created_at, t.updated_at,
+		       COALESCE(col.name, '') AS column_name,
 		       COALESCE(c.name, '') AS category_name,
 		       COALESCE(c.color, '') AS category_color,
 		       (SELECT COUNT(DISTINCT te.work_date) FROM task_time_entries te WHERE te.task_id = t.id) AS worked_days
 		FROM tasks t
+		LEFT JOIN columns col ON t.column_id = col.id
 		LEFT JOIN categories c ON t.category_id = c.id%s
 		ORDER BY %s
 		LIMIT ? OFFSET ?`, whereSQL, orderBy)
@@ -195,10 +205,10 @@ func (d *DB) queryTasks(filter models.TaskFilter, scope taskScope) ([]models.Boa
 		var workedDays int
 
 		if err := rows.Scan(
-			&bt.ID, &bt.Title, &bt.Description, &columnID, &bt.CategoryID,
+			&bt.ID, &bt.Title, &bt.Description, &columnID, &bt.CategoryID, &bt.Assignee,
 			&bt.StartDate, &bt.EndDate, &bt.TotalSeconds, &bt.Position,
 			&bt.InBacklog, &bt.Archived, &bt.CreatedAt, &bt.UpdatedAt,
-			&bt.CategoryName, &bt.CategoryColor, &workedDays,
+			&bt.ColumnName, &bt.CategoryName, &bt.CategoryColor, &workedDays,
 		); err != nil {
 			return nil, 0, fmt.Errorf("scan task: %w", err)
 		}

@@ -50,7 +50,26 @@ func normalizeTask(task *models.Task) error {
 	if task.CategoryID <= 0 {
 		task.CategoryID = 1
 	}
+	// Free-form actor names are case-insensitive: stored and filtered as
+	// UPPERCASE so "codex-1" and "Codex-1" are the same actor.
+	task.Assignee = normalizeAssignee(task.Assignee)
 	return nil
+}
+
+// normalizeActor validates the identity used in claim/release and the audit log.
+// Names are case-insensitive and stored/filtered as UPPERCASE.
+func normalizeActor(actor string) (string, error) {
+	actor = normalizeAssignee(actor)
+	if actor == "" {
+		return "", apperr.New(apperr.CodeActorRequired, "actor is required")
+	}
+	return actor, nil
+}
+
+// normalizeAssignee trims and uppercases a free-form assignee name. Empty is
+// valid and means unassigned.
+func normalizeAssignee(name string) string {
+	return strings.ToUpper(strings.TrimSpace(name))
 }
 
 // validColumnSorts are the sort keys tasks_query.go understands for a column.

@@ -3,12 +3,16 @@
  */
 import { getDateRangeForPreset } from '../utils/dates';
 
+export const ASSIGNEE_UNASSIGNED = '__unassigned__';
+
 export interface FilterState {
   date_from: string;
   date_to: string;
   date_preset: string;
   search: string;
   category_ids: number[];
+  /** '' = everyone, ASSIGNEE_UNASSIGNED = no assignee, otherwise the name. */
+  assignee: string;
   /** Column IDs hidden from the board (empty = all visible). */
   hidden_columns: number[];
   sort_by: Record<number, string>; // column_id -> sort key
@@ -20,6 +24,7 @@ const state = $state<FilterState>({
   date_preset: '',
   search: '',
   category_ids: [],
+  assignee: '',
   hidden_columns: [],
   sort_by: {},
 });
@@ -42,6 +47,11 @@ export function setDateTo(val: string): void {
 /** Set the text search term. */
 export function setSearch(val: string): void {
   state.search = val;
+}
+
+/** Set the assignee filter ('' = all, ASSIGNEE_UNASSIGNED = none, or a name). */
+export function setAssignee(val: string): void {
+  state.assignee = val;
 }
 
 /** Set category IDs filter (replaces current selection). */

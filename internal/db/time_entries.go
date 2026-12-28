@@ -39,17 +39,17 @@ func validateTimeSource(source string) (string, error) {
 
 // adjustTaskTotalTx updates tasks.total_seconds by delta and logs the change.
 // It returns the task's new total and fails with ErrNotFound when the task is missing.
-func adjustTaskTotalTx(tx *sql.Tx, taskID int64, delta int) (int, error) {
-	return adjustTaskTotalTxWithAudit(tx, taskID, delta, true)
+func adjustTaskTotalTx(tx *sql.Tx, actor string, taskID int64, delta int) (int, error) {
+	return adjustTaskTotalTxWithAudit(tx, actor, taskID, delta, true)
 }
 
 // adjustTaskTotalTxSilent updates tasks.total_seconds without logging a generic
 // total change; callers write a specific time-entry audit record instead.
-func adjustTaskTotalTxSilent(tx *sql.Tx, taskID int64, delta int) (int, error) {
-	return adjustTaskTotalTxWithAudit(tx, taskID, delta, false)
+func adjustTaskTotalTxSilent(tx *sql.Tx, actor string, taskID int64, delta int) (int, error) {
+	return adjustTaskTotalTxWithAudit(tx, actor, taskID, delta, false)
 }
 
-func adjustTaskTotalTxWithAudit(tx *sql.Tx, taskID int64, delta int, audit bool) (int, error) {
+func adjustTaskTotalTxWithAudit(tx *sql.Tx, actor string, taskID int64, delta int, audit bool) (int, error) {
 	var oldTotal int
 	if err := tx.QueryRow("SELECT total_seconds FROM tasks WHERE id=?", taskID).Scan(&oldTotal); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -68,7 +68,7 @@ func adjustTaskTotalTxWithAudit(tx *sql.Tx, taskID int64, delta int, audit bool)
 		return 0, fmt.Errorf("update task %d total: %w", taskID, err)
 	}
 	if audit && newTotal != oldTotal {
-		if err := logChange(tx, taskID, "update", "total_seconds",
+		if err := logChange(tx, actor, taskID, "update", "total_seconds",
 			strconv.Itoa(oldTotal), strconv.Itoa(newTotal)); err != nil {
 			return 0, err
 		}
@@ -131,7 +131,7 @@ func (d *DB) AddTaskTime(taskID int64, seconds int, workDate, source string) (mo
 
 	var entry models.TimeEntry
 	err = d.withTx(func(tx *sql.Tx) error {
-		if _, err := adjustTaskTotalTx(tx, taskID, seconds); err != nil {
+		if _, err := adjustTaskTotalTx(tx, d.actor, taskID, seconds); err != nil {
 			return err
 		}
 		var err error
@@ -247,7 +247,7 @@ func (d *DB) SaveTimerSession(taskID int64, segments []models.TimerSegment) ([]m
 	recordedAt := time.Now().UTC().Format(time.RFC3339)
 	entries := make([]models.TimeEntry, 0, len(preview.Days))
 	err = d.withTx(func(tx *sql.Tx) error {
-		if _, err := adjustTaskTotalTx(tx, taskID, preview.TotalSeconds); err != nil {
+		if _, err := adjustTaskTotalTx(tx, d.actor, taskID, preview.TotalSeconds); err != nil {
 			return err
 		}
 		for _, day := range preview.Days {
@@ -361,10 +361,10 @@ func (d *DB) UpdateTaskTime(id int64, seconds int, workDate string) error {
 		); err != nil {
 			return fmt.Errorf("update time entry %d: %w", id, err)
 		}
-		if _, err := adjustTaskTotalTxSilent(tx, taskID, seconds-oldSeconds); err != nil {
+		if _, err := adjustTaskTotalTxSilent(tx, d.actor, taskID, seconds-oldSeconds); err != nil {
 			return err
 		}
-		return logChange(tx, taskID, "time_update", "time_entry",
+		return logChange(tx, d.actor, taskID, "time_update", "time_entry",
 			timeEntryAuditValue(oldSeconds, oldWorkDate, source),
 			timeEntryAuditValue(seconds, workDate, source))
 	})
@@ -389,10 +389,10 @@ func (d *DB) DeleteTaskTime(id int64) error {
 		if _, err := tx.Exec("DELETE FROM task_time_entries WHERE id=?", id); err != nil {
 			return fmt.Errorf("delete time entry %d: %w", id, err)
 		}
-		if _, err := adjustTaskTotalTxSilent(tx, taskID, -seconds); err != nil {
+		if _, err := adjustTaskTotalTxSilent(tx, d.actor, taskID, -seconds); err != nil {
 			return err
 		}
-		return logChange(tx, taskID, "time_delete", "time_entry",
+		return logChange(tx, d.actor, taskID, "time_delete", "time_entry",
 			timeEntryAuditValue(seconds, workDate, source), "")
 	})
 }

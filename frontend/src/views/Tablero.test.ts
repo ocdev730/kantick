@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../bindings/task-todo/app', () => ({
   GetColumns: vi.fn(),
   GetCategories: vi.fn(),
+  GetAssignees: vi.fn(),
   GetBoardTasks: vi.fn(),
   GetTaskChanges: vi.fn(),
   GetSettings: vi.fn(),
@@ -75,6 +76,7 @@ describe('Tablero', () => {
     filters.date_preset = '';
     filters.search = '';
     filters.category_ids = [];
+    filters.assignee = '';
     filters.hidden_columns = [];
     filters.sort_by = {};
 
@@ -88,6 +90,7 @@ describe('Tablero', () => {
     mocked.GetCategories.mockReset().mockResolvedValue([
       { id: 1, name: 'Sin categoría', color: '#6B7280', icon: '📋', created_at: '' },
     ]);
+    mocked.GetAssignees.mockReset().mockResolvedValue([]);
     mocked.GetBoardTasks.mockReset().mockImplementation((async (filter: models.TaskFilter) => {
       const columnId = filter.columns?.[0] ?? 0;
       const data = boardData[columnId] ?? { tasks: [], total: 0 };
@@ -135,6 +138,28 @@ describe('Tablero', () => {
     expect(mocked.GetBoardTasks).toHaveBeenCalledTimes(2);
     expect(mocked.GetBoardTasks.mock.calls[0][0].columns).toEqual([1]);
     expect(mocked.GetBoardTasks.mock.calls[1][0].columns).toEqual([2]);
+  });
+
+  it('filtra por asignado y por sin asignar', async () => {
+    mocked.GetAssignees.mockResolvedValue(['CODEX-1']);
+    boardData = { 1: { tasks: [], total: 0 }, 2: { tasks: [], total: 0 } };
+    render(Tablero);
+    await screen.findByRole('heading', { name: 'Pendiente' });
+
+    const select = screen.getByLabelText('Asignado a') as HTMLSelectElement;
+    await fireEvent.change(select, { target: { value: 'CODEX-1' } });
+    await waitFor(() => {
+      const last = mocked.GetBoardTasks.mock.calls.at(-1)?.[0];
+      expect(last?.assignee).toBe('CODEX-1');
+      expect(last?.unassigned).toBe(false);
+    });
+
+    await fireEvent.change(select, { target: { value: '__unassigned__' } });
+    await waitFor(() => {
+      const last = mocked.GetBoardTasks.mock.calls.at(-1)?.[0];
+      expect(last?.unassigned).toBe(true);
+      expect(last?.assignee).toBe('');
+    });
   });
 
   it('muestra el mensaje de tablero sin columnas', async () => {

@@ -125,7 +125,7 @@ func (d *DB) DeleteCategory(id int64) error {
 			); err != nil {
 				return fmt.Errorf("reassign task %d: %w", taskID, err)
 			}
-			if err := logChange(tx, taskID, "update", "category_id", oldName, newName); err != nil {
+			if err := logChange(tx, d.actor, taskID, "update", "category_id", oldName, newName); err != nil {
 				return err
 			}
 		}

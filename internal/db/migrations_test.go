@@ -25,8 +25,8 @@ func TestMigrate_V1CreatesBaselineSchema(t *testing.T) {
 	if err := d.conn.QueryRow("SELECT MAX(version) FROM schema_version").Scan(&version); err != nil {
 		t.Fatalf("query schema_version: %v", err)
 	}
-	if version != 2 {
-		t.Errorf("schema version = %d, want 2", version)
+	if version != 3 {
+		t.Errorf("schema version = %d, want 3", version)
 	}
 
 	for _, table := range []string{"columns", "categories", "settings", "tasks", "task_changes", "task_time_entries"} {

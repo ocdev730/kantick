@@ -183,6 +183,26 @@ func (a *App) ReorderColumns(ids []int64) error {
 // ---------------------------------------------------------------------------
 
 // GetCategories returns all categories.
+// GetTask returns a single task by ID (used by the task modal to refresh its
+// content in place after an external CLI change).
+func (a *App) GetTask(id int64) (models.Task, error) {
+	svc, err := a.backend()
+	if err != nil {
+		return models.Task{}, err
+	}
+	return svc.GetTask(id)
+}
+
+// GetAssignees returns the distinct assignee names currently used on tasks.
+// There is no assignees table: names are free-form text (empty = unassigned).
+func (a *App) GetAssignees() ([]string, error) {
+	svc, err := a.backend()
+	if err != nil {
+		return nil, err
+	}
+	return svc.ListAssignees()
+}
+
 func (a *App) GetCategories() ([]models.Category, error) {
 	svc, err := a.backend()
 	if err != nil {

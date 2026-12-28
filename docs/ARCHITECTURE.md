@@ -68,6 +68,20 @@ build/                     # Wails v3 config.yml, Taskfiles and packaging assets
   offer **Restore** (`UnarchiveTask`) and keep their state when edited.
 - **Board and data**: `internal/db` validates titles, dates (`end >= start`) and known settings. Search
   escapes `LIKE` wildcards; date filters include tasks that overlap the range.
+- **Agent coordination**: `tasks.assignee` is free-form text (empty = unassigned) so external
+  workers can self-identify without an ABM. Actor/assignee names are case-insensitive: trimmed and
+  stored UPPERCASE (`codex-1` == `Codex-1`), and filters normalize the input the same way. `kantick task claim ID --actor NAME` is an atomic
+  `UPDATE ... WHERE assignee = ''` (idempotent for the same actor; `TASK_CLAIMED` for another one),
+  `release` requires the current holder (or `--force` for admin recovery), and
+  `task list --assignee NAME|none` filters. `task next --column C --actor NAME` claims the first free
+  task (ordered by column then task position) in a single atomic statement; `task assign ID NAME` /
+  `task unassign ID` are free-form admin operations that override the holder. Regular edits preserve
+  the assignee. `task_changes.actor` records who made each change (`--actor` global CLI flag, default
+  `cli`; GUI edits leave it empty); `claim`/`release`/`assign`/`unassign` are audit change types and
+  the history panel shows the actor next to each entry. Successful CLI writes notify a running window
+  through the refresh channel (best-effort: silently skipped when the app is closed, since SQLite
+  already has the data). The board/backlog filter bar offers an assignee dropdown populated from
+  `GetAssignees` (distinct values on tasks, no assignees table) plus an "unassigned" option.
 - **Durations**: time is stored as per-day rows in `task_time_entries` (exact seconds, local `work_date`,
   `manual`/`timer` source); `tasks.total_seconds` is a cache kept in sync by the same transaction. Manual
   adds and timer sessions write entries; `UpdateTask` never writes `total_seconds`. `duration.ts` parses
