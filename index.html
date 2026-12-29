@@ -20,8 +20,8 @@
     />
     <meta property="og:url" content="https://ocdev730.github.io/kantick/" />
     <meta property="og:image" content="https://ocdev730.github.io/kantick/assets/board.webp" />
-    <meta property="og:image:width" content="1152" />
-    <meta property="og:image:height" content="720" />
+    <meta property="og:image:width" content="909" />
+    <meta property="og:image:height" content="411" />
     <meta
       property="og:image:alt"
       content="Tablero Kanban de KanTick con columnas, tarjetas y tiempo registrado"
@@ -311,8 +311,8 @@
       .hero-grid {
         position: relative;
         display: grid;
-        grid-template-columns: 1.02fr 0.98fr;
-        gap: 48px;
+        grid-template-columns: 0.9fr 1.1fr;
+        gap: 36px;
         align-items: center;
       }
       .eyebrow {
@@ -381,15 +381,17 @@
       }
       .float-chip {
         position: absolute;
-        left: -18px;
-        bottom: 28px;
+        left: 18px;
+        bottom: -18px;
+        z-index: 1;
         display: flex;
         align-items: center;
         gap: 10px;
         padding: 11px 14px;
         border: 1px solid rgba(255, 255, 255, 0.14);
         border-radius: 14px;
-        background: rgba(20, 24, 33, 0.94);
+        background: rgba(11, 13, 18, 0.92);
+        backdrop-filter: blur(8px);
         box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
         font-size: 0.8rem;
       }
@@ -522,22 +524,24 @@
         color: #aeb7c5;
       }
       /* Tour */
+      #tour .section-head {
+        margin-bottom: 28px;
+      }
       .tour-row {
         display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 48px;
+        grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+        gap: 44px;
         align-items: center;
-        padding: 34px 0;
+        padding: 30px 0;
       }
-      .tour-row.reverse .tour-copy {
-        order: 2;
-      }
-      .tour-row.reverse .tour-shot {
-        order: 1;
+      .tour-row.reverse {
+        grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
       }
       .tour-shot .shot-frame {
-        border-color: #dbe1ea;
-        box-shadow: 0 24px 60px rgba(17, 24, 39, 0.16);
+        border-color: #cfd6e0;
+        box-shadow:
+          0 1px 2px rgba(17, 24, 39, 0.06),
+          0 20px 50px rgba(17, 24, 39, 0.18);
       }
       .tour-copy h3 {
         font-size: clamp(1.4rem, 2.4vw, 2rem);
@@ -736,9 +740,8 @@
           grid-template-columns: 1fr;
           gap: 26px;
         }
-        .tour-row.reverse .tour-copy,
-        .tour-row.reverse .tour-shot {
-          order: initial;
+        .tour-row .tour-shot {
+          order: -1;
         }
         .trust-grid {
           grid-template-columns: repeat(2, 1fr);
@@ -748,7 +751,7 @@
         }
         .float-chip {
           left: 12px;
-          bottom: 12px;
+          bottom: -14px;
         }
       }
       @media (max-width: 720px) {
@@ -866,8 +869,14 @@
             <figure class="shot-frame">
               <img
                 src="assets/board.webp"
-                width="1152"
-                height="720"
+                data-es-src="assets/board.webp"
+                data-en-src="assets/en/board.webp"
+                width="909"
+                height="411"
+                data-es-width="909"
+                data-es-height="411"
+                data-en-width="1064"
+                data-en-height="625"
                 fetchpriority="high"
                 alt="Tablero Kanban de KanTick con columnas, tarjetas y tiempo registrado"
                 data-es-alt="Tablero Kanban de KanTick con columnas, tarjetas y tiempo registrado"
@@ -958,7 +967,7 @@
               <h3 data-es="Orden y contexto" data-en="Order and context">Orden y contexto</h3>
               <p
                 data-es="Vista Sin asignar para tareas sin columna, con búsqueda, filtros y paginación. Archivá y restaurá tareas, y seguí cada cambio en el historial."
-                data-en="Unassigned view (backlog) with search, filters and pagination. Archive and restore tasks, and follow every change in the audit log."
+                data-en="Backlog view with search, filters and pagination. Archive and restore tasks, and follow every change in the audit log."
               >
                 Vista Sin asignar para tareas sin columna, con búsqueda, filtros y paginación.
                 Archivá y restaurá tareas, y seguí cada cambio en el historial.
@@ -987,13 +996,19 @@
               <figure class="shot-frame">
                 <img
                   src="assets/board.webp"
-                  width="1152"
-                  height="720"
+                  data-es-src="assets/board.webp"
+                  data-en-src="assets/en/board.webp"
+                  width="909"
+                  height="411"
+                  data-es-width="909"
+                  data-es-height="411"
+                  data-en-width="1064"
+                  data-en-height="625"
                   loading="lazy"
                   decoding="async"
-                  alt="Tablero de KanTick con columnas Pendiente, En curso, Hecho y Revisión"
-                  data-es-alt="Tablero de KanTick con columnas Pendiente, En curso, Hecho y Revisión"
-                  data-en-alt="KanTick board with Pending, In progress, Done and Review columns"
+                  alt="Tablero de KanTick con columnas Pendiente, En curso y Hecho"
+                  data-es-alt="Tablero de KanTick con columnas Pendiente, En curso y Hecho"
+                  data-en-alt="KanTick board with Pending, In Progress and Done columns"
                 />
               </figure>
             </div>
@@ -1010,7 +1025,7 @@
                 <li data-es="Columnas configurables con colores, orden y visibilidad." data-en="Configurable columns with colors, order and visibility.">Columnas configurables con colores, orden y visibilidad.</li>
                 <li data-es="Tarjetas con categoría, fechas, tiempo registrado y avisos de exceso." data-en="Cards with category, dates, tracked time and overage warnings.">Tarjetas con categoría, fechas, tiempo registrado y avisos de exceso.</li>
                 <li data-es="Cada columna tiene su propia paginación y orden." data-en="Every column has its own pagination and sorting.">Cada columna tiene su propia paginación y orden.</li>
-                <li data-es="Acción rápida para devolver una tarea a Sin asignar." data-en="Quick action to send a task back to the backlog (Unassigned).">Acción rápida para devolver una tarea a Sin asignar.</li>
+                <li data-es="Acción rápida para devolver una tarea a Sin asignar." data-en="Quick action to send a task back to the backlog.">Acción rápida para devolver una tarea a Sin asignar.</li>
               </ul>
             </div>
           </div>
@@ -1036,8 +1051,14 @@
               <figure class="shot-frame">
                 <img
                   src="assets/time.webp"
-                  width="1152"
-                  height="720"
+                  data-es-src="assets/time.webp"
+                  data-en-src="assets/en/time.webp"
+                  width="714"
+                  height="540"
+                  data-es-width="714"
+                  data-es-height="540"
+                  data-en-width="863"
+                  data-en-height="677"
                   loading="lazy"
                   decoding="async"
                   alt="Pestaña Tiempo de una tarea con formulario y entradas diarias"
@@ -1053,13 +1074,19 @@
               <figure class="shot-frame">
                 <img
                   src="assets/backlog.webp"
-                  width="1152"
-                  height="720"
+                  data-es-src="assets/backlog.webp"
+                  data-en-src="assets/en/backlog.webp"
+                  width="816"
+                  height="380"
+                  data-es-width="816"
+                  data-es-height="380"
+                  data-en-width="1484"
+                  data-en-height="524"
                   loading="lazy"
                   decoding="async"
                   alt="Vista Sin asignar con tareas en espera, categorías y tiempo"
                   data-es-alt="Vista Sin asignar con tareas en espera, categorías y tiempo"
-                  data-en-alt="Unassigned view with queued tasks, categories and tracked time"
+                  data-en-alt="Backlog view with queued tasks, categories and tracked time"
                 />
               </figure>
             </div>
@@ -1067,7 +1094,7 @@
               <h3 data-es="Un flujo simple" data-en="A simple flow">Un flujo simple</h3>
               <p
                 data-es="Las ideas que todavía no tienen columna van a Sin asignar: una lista ordenada y filtrable para priorizar cuando quieras."
-                data-en="Ideas that don't have a column yet go to Unassigned: a clean, filterable list to prioritize whenever you want."
+                data-en="Ideas that don't have a column yet go to Backlog: a clean, filterable list to prioritize whenever you want."
               >
                 Las ideas que todavía no tienen columna van a Sin asignar: una lista ordenada y
                 filtrable para priorizar cuando quieras.
@@ -1075,7 +1102,7 @@
               <ul class="checklist">
                 <li data-es="Búsqueda por título o descripción y filtros por fecha y categoría." data-en="Search by title or description and filter by date and category.">Búsqueda por título o descripción y filtros por fecha y categoría.</li>
                 <li data-es="Ordená por recientes, antiguas, más o menos horas." data-en="Sort by newest, oldest, most or least hours.">Ordená por recientes, antiguas, más o menos horas.</li>
-                <li data-es="Archivá tareas y restaurálas al tablero o a Sin asignar." data-en="Archive tasks and restore them to the board or to Unassigned.">Archivá tareas y restaurálas al tablero o a Sin asignar.</li>
+                <li data-es="Archivá tareas y restaurálas al tablero o a Sin asignar." data-en="Archive tasks and restore them to the board or to Backlog.">Archivá tareas y restaurálas al tablero o a Sin asignar.</li>
                 <li data-es="Movelas al tablero eligiendo la columna destino." data-en="Move them to the board by choosing the target column.">Movelas al tablero eligiendo la columna destino.</li>
               </ul>
             </div>
@@ -1095,7 +1122,7 @@
                 <li data-es="Gráficos de horas por día, distribución por categoría y top 5 de tareas." data-en="Hours per day, category distribution and top 5 tasks charts.">Gráficos de horas por día, distribución por categoría y top 5 de tareas.</li>
                 <li data-es="Excesos por tarea y por día según tu límite de horas configurable." data-en="Per-task and daily overages based on your configurable hours limit.">Excesos por tarea y por día según tu límite de horas configurable.</li>
                 <li data-es="Incluí o excluí Sin asignar y elegí el formato de visualización."
-                  data-en="Include or exclude Unassigned and choose the display format.">Incluí o excluí Sin asignar y elegí el formato de visualización.</li>
+                  data-en="Include or exclude Backlog and choose the display format.">Incluí o excluí Sin asignar y elegí el formato de visualización.</li>
                 <li data-es="Rango de fechas por período o personalizado." data-en="Date range by period or custom dates.">Rango de fechas por período o personalizado.</li>
               </ul>
             </div>
@@ -1103,13 +1130,19 @@
               <figure class="shot-frame">
                 <img
                   src="assets/metrics.webp"
-                  width="1152"
-                  height="720"
+                  data-es-src="assets/metrics.webp"
+                  data-en-src="assets/en/metrics.webp"
+                  width="1470"
+                  height="784"
+                  data-es-width="1470"
+                  data-es-height="784"
+                  data-en-width="1468"
+                  data-en-height="783"
                   loading="lazy"
                   decoding="async"
-                  alt="Panel de métricas de KanTick con horas totales, gráficos y excesos"
-                  data-es-alt="Panel de métricas de KanTick con horas totales, gráficos y excesos"
-                  data-en-alt="KanTick metrics dashboard with total hours, charts and overage analysis"
+                  alt="Panel de métricas de KanTick con horas totales, horas por día y distribución por categoría"
+                  data-es-alt="Panel de métricas de KanTick con horas totales, horas por día y distribución por categoría"
+                  data-en-alt="KanTick metrics dashboard with total hours, hours per day and category distribution"
                 />
               </figure>
             </div>
@@ -1183,7 +1216,7 @@
               <h3 data-es="Creá tus tareas" data-en="Create your tasks">Creá tus tareas</h3>
               <p
                 data-es="Anotá lo que tenés que hacer, con fecha y categoría. Si todavía no sabés dónde va, guardala en Sin asignar."
-                data-en="Write down what you need to do, with a date and category. If you're not sure where it belongs yet, save it in Unassigned."
+                data-en="Write down what you need to do, with a date and category. If you're not sure where it belongs yet, save it in Backlog."
               >
                 Anotá lo que tenés que hacer, con fecha y categoría. Si todavía no sabés dónde va,
                 guardala en Sin asignar.
@@ -1294,6 +1327,7 @@
         const textNodes = document.querySelectorAll('[data-es]');
         const altNodes = document.querySelectorAll('[data-es-alt]');
         const ariaNodes = document.querySelectorAll('[data-es-aria]');
+        const srcNodes = document.querySelectorAll('[data-es-src]');
 
         function detectLang() {
           try {
@@ -1327,6 +1361,14 @@
           altNodes.forEach((el) => {
             const value = lang === 'es' ? el.dataset.esAlt : el.dataset.enAlt;
             if (value !== undefined) el.alt = value;
+          });
+          srcNodes.forEach((el) => {
+            const src = lang === 'es' ? el.dataset.esSrc : el.dataset.enSrc;
+            if (src !== undefined) el.src = src;
+            const w = lang === 'es' ? el.dataset.esWidth : el.dataset.enWidth;
+            const h = lang === 'es' ? el.dataset.esHeight : el.dataset.enHeight;
+            if (w) el.width = Number(w);
+            if (h) el.height = Number(h);
           });
           ariaNodes.forEach((el) => {
             const value = lang === 'es' ? el.dataset.esAria : el.dataset.enAria;
